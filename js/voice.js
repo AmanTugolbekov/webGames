@@ -34,7 +34,7 @@ const once = (url) => {
 };
 const fetchFile = async (id) => {
   const [pack, from, to] = PACKS[id] || [];
-  const data = await once(pack ? `/audio/${pack}.pack?v=${VERSION}` : `/audio/${id}.mp3`);
+  const data = await once(pack ? `/audio/${pack}.pack?v=${VERSION}` : `/audio/${id}.mp3?v=${VERSION}`);
   return data && (pack ? data.slice(from, to) : data.slice(0));
 };
 export const prefetch = (ids) => ids.forEach(fetchFile);

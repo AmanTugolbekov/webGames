@@ -189,7 +189,7 @@ async function next() {
   if (g.deck[n + 1] && cfg.read === "yes") voice.prefetch(["q_" + g.deck[n + 1].id]);
   const clock = h("span.sec", { role: "timer" }), got = h("span"), grid = h("div.answers.wait", {}, q.opts.map((o, i) => h(`div.ans.c${i}`, {}, sign(i), h("span", {}, o))));
   const early = btn("Закончить раньше", () => { finished = true; }, "alt");
-  show("wide", h("div.row", {}, h("span", {}, heading), got), h("h1.question", {}, q.text), clock, grid, early);
+  show("wide", h("div.row", {}, h("span", {}, heading), clock, got), h("h1.question", {}, q.text), grid, early);
   if (cfg.read === "yes" && spoken) voice.play(clip);
   let finished = false, answers = [], lastPoll = 0, polling = false, second = null;
   while (!finished) {

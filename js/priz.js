@@ -30,8 +30,8 @@ function setup() {
     const many = getPlayers().length > 2, circle = many && cfg.format === "circle";
     extra.replaceChildren(...[
       many && options("Как играем", "format", [["circle", "Все сразу, в кругу"], ["cup", "Турнир парами"]], cfg.format, set("format")),
-      !circle && options("Что хватаем", "grab", [["real", "Настоящий приз"], ["phone", "Экран телефона"]], cfg.grab, set("grab")),
-      !circle && cfg.grab === "phone" && h("p", {}, "Телефон кладём между игроками, у каждого своя половина. Он сам заметит, кто был первым и кто поспешил."),
+      !circle && options("Что хватаем", "grab", [["real", "Настоящий приз"], ["phone", "Этот экран"]], cfg.grab, set("grab")),
+      !circle && cfg.grab === "phone" && h("p", {}, "Планшет или телефон кладём между игроками, у каждого своя половина экрана. Он сам заметит, кто был первым и кто поспешил."),
       options("Побед для выигрыша", "wins", [[1, "1"], [2, "2"], [3, "3"], [5, "5"]], cfg.wins, set("wins")),
       options("Характер ведущего", "host", [["kind", "Добрый"], ["sly", "Хитрый"], ["evil", "Безжалостный"]], cfg.host, set("host")),
       !circle && options("За фальстарт", "foul", [["point", "Балл сопернику"], ["task", "Смешное задание"]], cfg.foul, set("foul")),
@@ -52,7 +52,7 @@ function setup() {
   async function start() {
     voice.unlock();
     if (!editor.commit() || !editor.ok()) return;
-    go.disabled = true; go.textContent = "Ведущий идёт…";
+    go.disabled = true; go.textContent = "Зовём…";
     keepAwake();
     const me = ++run;
     const failed = await voice.prepare(ALL);
@@ -107,7 +107,7 @@ function ready(first, line) {
   show("center.mid", h("h1", {}, title), board,
     mode === "cup" && first && h("ul.bracket", {}, game.pairs.map((p, i) => h(`li${i === game.at ? ".now" : ""}`, {}, `${p[0].name} и ${p[1].name}`, i < game.at ? `, дальше идёт ${game.winners[i].name}` : "")),
       game.bye && h("li", {}, `${game.bye.name} проходит дальше без игры`)),
-    h("p.lead", {}, game.phone ? "Положите телефон между игроками. Половина экрана ближе к вам — ваша." : "Верните приз на стул. Руки пустые и на виду."),
+    h("p.lead", {}, game.phone ? "Положите планшет или телефон между игроками. Половина экрана ближе к вам — ваша." : "Верните приз на стул. Руки пустые и на виду."),
     btn("Начать раунд", () => { voice.unlock(); round(first); }, "big"));
   if (line) voice.play(line);
 }

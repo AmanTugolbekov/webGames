@@ -65,9 +65,10 @@ function card() {
   img.addEventListener("load", () => { open(first); voice.play("f_" + PARTS[first][0]); }, { once: true });
   img.addEventListener("error", () => { g.deck.splice(g.at, 1); card(); }, { once: true });
   const title = h("h1", {}, PARTS[first][2]);
-  show("tight", h("div.row", {}, h("span", {}, `Лицо ${g.at + 1} из ${g.deck.length}`), worth), title,
-    h("div.face", { style: `aspect-ratio:${f.ratio};max-width:calc(44dvh * ${f.ratio})` }, img, lids), hint,
-    h("div.stack.push", {}, btn("Есть ответ!", () => { voice.unlock(); voice.play("f_answer"); answer(f, 4 - opened, true); }, "big"), btn("Сдаёмся", () => { voice.stop(); answer(f, 0, false); }, "alt")));
+  show("facecard",
+    h("div.head", {}, h("div.row", {}, h("span", {}, `Лицо ${g.at + 1} из ${g.deck.length}`), worth), title),
+    h("div.photo", { style: `--ratio:${f.ratio}` }, h("div.face", {}, img, lids)),
+    h("div.side", {}, hint, btn("Есть ответ!", () => { voice.unlock(); voice.play("f_answer"); answer(f, 4 - opened, true); }, "big"), btn("Сдаёмся", () => { voice.stop(); answer(f, 0, false); }, "alt")));
   img.src = `/faces/${f.id}-crop.jpg`;
 }
 
@@ -76,10 +77,12 @@ function answer(f, worth, guessed) {
   save("faceSeen", seen.length + 1 >= FACES.length ? [] : [...seen, f.id]);
   const next = (p) => () => { voice.unlock(); if (p) g.scores[p.id] = (g.scores[p.id] || 0) + worth; g.at++; card(); };
   const last = g.at + 1 >= g.deck.length;
-  show("center.tight", h("img.reveal", { src: `/faces/${f.id}.jpg`, alt: f.name }), h("h1", {}, f.name), h("p", {}, f.job),
-    guessed
-      ? h("div.stack.push", {}, h("h2", { style: "margin:0" }, `Кто угадал? ${plural(worth, "очко", "очка", "очков")}`), h("div.two", {}, g.players.map((p) => btn(p.name, next(p)))), btn("Никто", next(), "alt"))
-      : btn(last ? "Показать итоги" : "Следующее лицо", next(), "big.push"));
+  show("facecard",
+    h("div.photo.whole", {}, h("img.reveal", { src: `/faces/${f.id}.jpg`, alt: f.name })),
+    h("div.head", {}, h("h1", {}, f.name), h("p.lead", {}, f.job)),
+    h("div.side", {}, guessed
+      ? [h("h2", { style: "margin:0" }, `Кто угадал? ${plural(worth, "очко", "очка", "очков")}`), h("div.two", {}, g.players.map((p) => btn(p.name, next(p)))), btn("Никто", next(), "alt")]
+      : btn(last ? "Показать итоги" : "Следующее лицо", next(), "big")));
 }
 
 function finish() {
