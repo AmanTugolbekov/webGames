@@ -280,8 +280,7 @@ export class Race {
       o.updateMatrix(); this.bitMesh.setMatrixAt(i, o.matrix);
     });
     this.bitMesh.instanceMatrix.needsUpdate = true;
-    if (t.flakes) t.flakes.t.value = now % 1000;
-    t.arrow.offset.y = -(now * 1.6) % 1; for (const s of t.spin) s.rotation.y = now;
+    t.tick(now);
   }
 
   // Камера за машиной. aspect — пропорции её части экрана.
