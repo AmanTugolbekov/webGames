@@ -1,23 +1,8 @@
 // Комнаты викторины. Ведущий хранит ход игры у себя и публикует его сюда, игроки читают и отвечают.
-// Хранилище: Upstash Redis (в Vercel подключается через Storage).
-import { randomBytes, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
+import { Fail, redis, id, pairs, serve } from "./_store.mjs";
 
 const TTL = 4 * 3600, MAX_PLAYERS = 40, GRACE = 800;
-const url = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const token = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-
-class Fail extends Error { constructor(status, code) { super(code); this.status = status; } }
-
-async function redis(...commands) {
-  if (!url() || !token()) throw new Fail(503, "no-storage");
-  const res = await fetch(`${url().replace(/\/$/, "")}/pipeline`, {
-    method: "POST", headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" }, body: JSON.stringify(commands),
-  });
-  if (!res.ok) throw new Fail(502, "storage");
-  return (await res.json()).map((r) => { if (r.error) throw new Fail(502, "storage"); return r.result; });
-}
-const id = (n = 16) => randomBytes(n).toString("base64url");
-const pairs = (flat) => { const out = []; for (let i = 0; i < (flat?.length || 0); i += 2) out.push([flat[i], JSON.parse(flat[i + 1])]); return out; };
 const room = (code) => { if (!/^\d{5}$/.test(code)) throw new Fail(404, "no-room"); return `quiz:${code}`; };
 
 async function asHost({ code, key }, ...commands) {
@@ -97,14 +82,4 @@ const ops = {
   },
 };
 
-export async function POST(request) {
-  const reply = (body, status = 200) => Response.json({ ...body, now: Date.now() }, { status, headers: { "Cache-Control": "no-store" } });
-  try {
-    const body = await request.json().catch(() => ({}));
-    if (!body || !Object.hasOwn(ops, body.op)) throw new Fail(400, "bad");
-    return reply(await ops[body.op]({ ...body, code: String(body.code ?? "") }));
-  } catch (e) {
-    if (!(e instanceof Fail)) console.error(e);
-    return reply({ error: e instanceof Fail ? e.message : "server" }, e.status || 500);
-  }
-}
+export const POST = serve(ops);

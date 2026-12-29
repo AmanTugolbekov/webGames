@@ -56,8 +56,8 @@ function draw(t) {
   frame = requestAnimationFrame(draw);
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
-  // Во время раунда «Приза» экран закрыт сценой: снег не рисуем и не тратим батарею.
-  if (document.querySelector(".stage")) return;
+  // Во время раунда «Приза» и гонки экран закрыт сценой: снег не рисуем и не тратим батарею.
+  if (document.querySelector(".stage, .race, .joy")) return;
   pen.clearRect(0, 0, w, hgt);
   pen.fillStyle = "#fff";
   for (const f of flakes) {

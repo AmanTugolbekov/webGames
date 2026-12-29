@@ -7,6 +7,15 @@ export const PACKS = {
   f_eyes: ["lico", 41883, 53838],
   f_mouth: ["lico", 53838, 64957],
   f_nose: ["lico", 64957, 72942],
+  g_1: ["gonki", 0, 6940],
+  g_2: ["gonki", 6940, 12208],
+  g_3: ["gonki", 12208, 17267],
+  g_cup: ["gonki", 17267, 39880],
+  g_end: ["gonki", 39880, 65001],
+  g_go: ["gonki", 65001, 71732],
+  g_last: ["gonki", 71732, 79508],
+  g_lobby: ["gonki", 79508, 126154],
+  g_win: ["gonki", 126154, 137273],
   golova: ["priz", 6731, 13880],
   guby: ["priz", 13880, 19566],
   k_board: ["kviz", 0, 10075],
@@ -84,4 +93,4 @@ export const PACKS = {
   zatylok: ["priz", 1475465, 1482823],
   zhivot: ["priz", 1482823, 1488927]
 };
-export const VERSION = "e8c78116"; // менять вместе с файлами, иначе браузер возьмёт старый из кеша
+export const VERSION = "4d4929a3"; // менять вместе с файлами, иначе браузер возьмёт старый из кеша

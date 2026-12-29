@@ -154,4 +154,32 @@ export const fx = {
     noise(ctx, s, 1.4, 0.5, 6000); noise(ctx, s + 1.16, 1.8, 0.5, 6000);
     return roll * 1000;
   },
+  // Гонки
+  light(go) { const ctx = graph(); if (ctx) tone(ctx, go ? 1047 : 523, ctx.currentTime, go ? 0.6 : 0.22, 0.2, "square"); },
+  box() { const ctx = graph(); if (ctx) for (let i = 0; i < 8; i++) tone(ctx, 700 + (i % 4) * 160, ctx.currentTime + i * 0.1, 0.06, 0.07, "square"); },
+  item() { const ctx = graph(); if (ctx) ["E5", "B5"].forEach((n, i) => bell(ctx, bus, freq(n), ctx.currentTime + i * 0.07, 0.35, 0.22)); },
+  boost() { const ctx = graph(); if (ctx) { noise(ctx, ctx.currentTime, 0.5, 0.35, 900); tone(ctx, 180, ctx.currentTime, 0.45, 0.1, "sawtooth", bus, 720); } },
+  charge() { const ctx = graph(); if (ctx) tone(ctx, 1320, ctx.currentTime, 0.1, 0.07, "square"); },
+  hop() { const ctx = graph(); if (ctx) tone(ctx, 260, ctx.currentTime, 0.12, 0.07, "triangle", bus, 520); },
+  thud() { const ctx = graph(); if (ctx) { noise(ctx, ctx.currentTime, 0.16, 0.45, 180); tone(ctx, 120, ctx.currentTime, 0.14, 0.16, "sine", bus, 50); } },
+  hit() { const ctx = graph(); if (ctx) { noise(ctx, ctx.currentTime, 0.35, 0.6, 1400); tone(ctx, 620, ctx.currentTime, 0.7, 0.12, "triangle", bus, 140); } },
+  throw() { const ctx = graph(); if (ctx) { noise(ctx, ctx.currentTime, 0.22, 0.4, 2400); tone(ctx, 300, ctx.currentTime, 0.2, 0.1, "triangle", bus, 900); } },
+  pop() { const ctx = graph(); if (ctx) { noise(ctx, ctx.currentTime, 0.25, 1, 700); noise(ctx, ctx.currentTime + 0.05, 0.8, 0.25, 6500); } },
+  storm() { const ctx = graph(); if (ctx) for (let i = 0; i < 4; i++) noise(ctx, ctx.currentTime + i * 0.22, 0.6, 0.25, 500 + i * 250); },
+  shield() { const ctx = graph(); if (ctx) ["C5", "G5", "C6"].forEach((n, i) => tone(ctx, freq(n), ctx.currentTime + i * 0.06, 0.3, 0.09, "sine")); },
 };
+
+// Моторы: по одному на игрока. Возвращает set(номер, скорость 0…1, ускорение) и stop().
+export function motors(n) {
+  const ctx = graph(); if (!ctx) return { set() {}, stop() {} };
+  const all = Array.from({ length: n }, (_, i) => {
+    const a = ctx.createOscillator(), b = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    a.type = "sawtooth"; b.type = "square"; f.type = "lowpass"; f.frequency.value = 420; g.gain.value = 0;
+    a.connect(f); b.connect(f); f.connect(g).connect(bus); a.start(); b.start();
+    return { a, b, f, g, k: 1 + i * 0.07 };
+  });
+  return {
+    set(i, v, boost) { const m = all[i], t = ctx.currentTime, hz = (46 + v * 92 + (boost ? 26 : 0)) * m.k; if (!m) return; m.a.frequency.setTargetAtTime(hz, t, 0.06); m.b.frequency.setTargetAtTime(hz / 2, t, 0.06); m.f.frequency.setTargetAtTime(300 + v * 700, t, 0.08); m.g.gain.setTargetAtTime((0.05 + v * 0.05) / Math.sqrt(n), t, 0.08); },
+    stop() { for (const m of all) { m.g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); m.a.stop(ctx.currentTime + 0.5); m.b.stop(ctx.currentTime + 0.5); } },
+  };
+}
