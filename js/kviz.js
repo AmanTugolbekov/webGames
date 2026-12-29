@@ -1,6 +1,7 @@
 import { h, show, btn, load, save, shuffle, plural, options, keepAwake } from "./common.js";
 import { TOPICS } from "./questions.js";
 import * as voice from "./voice.js";
+import { fx, musicButton, musicLevel } from "./sound.js";
 import qrcode from "./vendor/qrcode.js";
 
 const SIGNS = [ // Знак и цвет одинаковые на большом экране и на телефонах.
@@ -14,7 +15,7 @@ const sign = (i) => {
   box.innerHTML = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="${SIGNS[i][1]}"/></svg>`;
   return box;
 };
-const LINES = ["k_lobby", "k_time", "k_board", "k_last", "k_win"];
+const LINES = ["k_lobby", "k_board", "k_last", "k_win"];
 const ERRORS = {
   "no-room": "Игры с таким кодом нет. Проверьте цифры на большом экране.",
   "name-taken": "Такое имя уже занято. Добавьте букву или прозвище.",
@@ -48,7 +49,7 @@ let run = 0; // сменился экран — старые циклы оста
 
 /* ---------- Выбор роли ---------- */
 function start(message) {
-  run++; voice.stop();
+  run++; voice.stop(); musicLevel(0); hostBar(false);
   const old = load("quizHost", null), me = load("quizMe", null);
   const code = h("input", { inputmode: "numeric", pattern: "[0-9]*", maxlength: 5, placeholder: "Код из 5 цифр", "aria-label": "Код игры", autocomplete: "off" });
   show("mid", h("h1", {}, "Новогодняя викторина"), h("p.lead", {}, "Вопросы на большом экране, ответы с телефонов."),
@@ -65,8 +66,14 @@ let g;
 const remember = () => save("quizHost", { ...g, saved: Date.now() });
 const publish = (state) => call("publish", { code: g.code, key: g.key, state }, 5);
 
+// Кнопка музыки в шапке видна только ведущему.
+const toggle = musicButton();
+function hostBar(visible) {
+  if (visible) document.querySelector(".bar-title").before(toggle); else toggle.remove();
+}
+
 function hostSetup() {
-  run++;
+  run++; musicLevel(0); hostBar(true);
   voice.prefetch(LINES);
   const names = Object.keys(TOPICS);
   const set = (k) => (v) => { cfg[k] = v; save("quiz", cfg); };
@@ -121,6 +128,7 @@ function noStorage() {
 
 function lobby() {
   const me = ++run;
+  hostBar(true); musicLevel(1);
   const link = `${location.origin}/kviz?code=${g.code}`;
   const qr = qrcode(0, "M"); qr.addData(link); qr.make();
   const pic = h("div.qr", { role: "img", "aria-label": `QR-код для входа: ${link}` });
@@ -146,7 +154,10 @@ function lobby() {
       try {
         const { players } = await call("watch", { code: g.code, key: g.key, n: -1 });
         if (me !== run) return;
-        if (JSON.stringify(players) !== JSON.stringify(g.players)) { g.players = players; remember(); draw(); }
+        if (JSON.stringify(players) !== JSON.stringify(g.players)) {
+          if (players.length > g.players.length) fx.join();
+          g.players = players; remember(); draw();
+        }
         warn.textContent = "";
       } catch (e) {
         if (me !== run) return;
@@ -162,6 +173,7 @@ async function next() {
   g.at++;
   const me = ++run, q = g.deck[g.at], n = g.at;
   if (!q) return final();
+  musicLevel(0.35);
   const clip = "q_" + q.id;
   const heading = `Вопрос ${n + 1} из ${g.deck.length}`;
   show("center.mid", h("p.lead", {}, heading), h("h1", {}, q.topic));
@@ -179,7 +191,7 @@ async function next() {
   const early = btn("Закончить раньше", () => { finished = true; }, "alt");
   show("wide", h("div.row", {}, h("span", {}, heading), got), h("h1.question", {}, q.text), clock, grid, early);
   if (cfg.read === "yes" && spoken) voice.play(clip);
-  let finished = false, answers = [], lastPoll = 0, polling = false;
+  let finished = false, answers = [], lastPoll = 0, polling = false, second = null;
   while (!finished) {
     if (me !== run) return;
     const t = now();
@@ -187,6 +199,13 @@ async function next() {
     grid.classList.toggle("wait", !open); early.hidden = !open;
     clock.textContent = open ? String(Math.max(0, Math.ceil((endAt - t) / 1000))) : "Читаем вопрос";
     clock.classList.toggle("num", open);
+    if (open) {
+      const left = Math.ceil((endAt - t) / 1000);
+      if (second === null) fx.open();
+      else if (left !== second && left > 0) fx.tick(left <= 5, left % 2);
+      clock.classList.toggle("hot", left <= 5);
+      second = left;
+    }
     if (open && !polling && Date.now() - lastPoll > 900) {
       polling = true; lastPoll = Date.now();
       call("watch", { code: g.code, key: g.key, n: n + g.shift }).then((r) => {
@@ -195,7 +214,7 @@ async function next() {
         if (g.players.length && answers.length >= g.players.length) finished = true;
       }).catch(() => {}).finally(() => { polling = false; });
     }
-    if (t > endAt + 900) { voice.play("k_time"); break; }
+    if (t > endAt + 900) { fx.timeUp(); break; }
     await sleep(100);
   }
   if (me !== run) return;
@@ -226,6 +245,7 @@ async function settle(q, n) {
   if (me !== run) return;
   const votes = q.opts.map((_, i) => r.answers.filter((a) => a.choice === i).length);
   const right = votes[q.right];
+  if (right) fx.right(); else fx.nobody();
   const last = n + 1 >= g.deck.length;
   show("wide", h("div.row", {}, h("span", {}, `Вопрос ${n + 1} из ${g.deck.length}`), h("span", {}, right ? `Верно ответили: ${right}` : "Никто не угадал")), h("h1.question", {}, q.text),
     h("div.answers", {}, q.opts.map((o, i) => h(`div.ans.c${i}${i === q.right ? ".right" : ".wrong"}`, {}, sign(i), h("span", {}, o, i === q.right && h("span.vh", {}, " (верный ответ)")), h("b", { "aria-label": plural(votes[i], "ответ", "ответа", "ответов") }, String(votes[i]))))),
@@ -238,7 +258,7 @@ function table(list) {
   return h("ol.score", {}, list.map((p) => h("li", {}, h("span", {}, `${place(p)}. ${p.name}`), h("b", {}, String(g.scores[p.id] || 0)))));
 }
 function board() {
-  run++;
+  run++; musicLevel(1);
   const lastNext = g.at + 2 === g.deck.length;
   show("mid", h("h1", {}, "Счёт"), table(ranked().slice(0, 8)), btn(lastNext ? "Последний вопрос" : "Следующий вопрос", () => { voice.unlock(); next(); }, "big"));
   voice.play(lastNext ? "k_last" : "k_board");
@@ -248,9 +268,16 @@ async function final() {
   for (const p of list) results[p.id] = { score: g.scores[p.id] || 0, place: place(p) };
   try { await publish({ phase: "final", players: list.length, results }); } catch { g.at--; return lost(next); }
   if (me !== run) return;
+  musicLevel(0); voice.stop();
+  show("center.mid", h("h1", {}, "И победа достаётся…"));
+  await sleep(fx.fanfare());
+  if (me !== run) return;
   const top = list.filter((p) => place(p) === 1 && g.scores[p.id]);
   show("center.mid", h("h1", {}, top.length ? `${top.length > 1 ? "Победили" : "Победа"}: ${top.map((p) => p.name).join(", ")}!` : "Победила дружба"), h("p.lead", {}, "С Новым годом!"), table(list),
     h("div.stack", {}, btn("Ещё викторина с теми же игроками", again, "big"), btn("Закрыть игру", () => { save("quizHost", null); start(); }, "alt")));
+  await sleep(2600);
+  if (me !== run) return;
+  musicLevel(1);
   voice.play("k_win");
 }
 async function again() {
@@ -261,11 +288,11 @@ async function again() {
   remember(); lobby();
 }
 function lost(retry) {
-  run++;
+  run++; musicLevel(0);
   show("mid", h("h1", {}, "Пропала связь"), h("p.lead", {}, "Игра сохранена. Проверьте интернет и продолжите с этого же места."), btn("Продолжить", retry, "big"));
 }
 async function resume(old) {
-  g = old; keepAwake(); await voice.prepare(LINES);
+  g = old; hostBar(true); keepAwake(); await voice.prepare(LINES);
   if (g.at < 0) return lobby();
   if (g.at >= g.deck.length) { g.at = g.deck.length - 1; return next(); }
   if (g.settled === g.at) return g.at + 1 >= g.deck.length ? next() : board();

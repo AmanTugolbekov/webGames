@@ -179,3 +179,30 @@ body:has(.miss){--bg:#A51229;--field:#7F0A1D}
 @media(min-width:700px){.answers{grid-template-columns:1fr 1fr}.lobby{display:grid;grid-template-columns:3fr 2fr;gap:3rem;align-content:center;align-items:center}.lobby .door{grid-template-columns:auto 1fr;text-align:left;align-items:center}}
 .ans.wrong{opacity:.55}
 @media(min-width:900px){.screen.wide:not(.lobby){justify-content:center}.screen h1.question{font-size:clamp(2.5rem,4.2vw,4.5rem)}.answers .ans{min-height:7.5rem;padding:1.25rem 1.5rem}.wide:not(.lobby)>.btn{align-self:center;min-width:24rem}}
+
+/* Зима */
+.snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.bar,#app,.stripe>*,.hello>*{position:relative;z-index:1}
+#app{z-index:3}
+.lights{height:46px;margin-bottom:-14px;overflow:hidden;pointer-events:none;position:relative;z-index:2;flex:none}
+.lights svg{display:block}
+body{--wire:var(--ink)}
+.w-spy,.w-quiz{--wire:#0A1F4F}
+.home-page .lights{position:absolute;left:0;right:0;top:0}
+.home-page .hello{padding-top:3.25rem}
+.bulb{animation:blink 1.8s steps(1) infinite}
+.b0{fill:#FF3B55}.b1{fill:#FFD84A}.b2{fill:#3FE0B0}.b3{fill:#6FA8FF}
+.b1,.b3{animation-delay:-.9s}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.drift{flex:none;height:44px;margin-top:-1rem;pointer-events:none;position:relative;z-index:2}
+.drift svg{display:block;width:100%;height:100%}
+.home-page .drift{margin-top:-43px}
+.home-page .stripes{padding-bottom:0}
+.home-page .stripe:last-child{padding-bottom:4rem}
+.foot{background:#fff;position:relative;z-index:2}
+.btn.big{position:relative;margin-top:.5rem}
+.btn.big::before{content:"";position:absolute;left:6px;right:6px;top:-8px;height:18px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 18' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M2 11C2 3 16 2 50 3S180 0 250 2s48 2 48 9c0 6-8 7-14 3s-14-2-20 1-16 3-22-1-18-3-26 0-20 5-28 0-22-3-30 0-18 3-26-1-20-1-28 2-18 2-26-2-18-1-24 1-14 3-20-1-12 1-18 3S2 17 2 11z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.btn.big:disabled::before{opacity:.5}
+.toggle{margin-left:auto;border:0;background:var(--field);color:inherit;border-radius:99px;padding:.5rem 1rem;font-weight:700;font-size:1rem;cursor:pointer;min-height:2.75rem}
+.sec.hot{color:var(--sun)}
+@media(min-width:860px){.home-page .stripe{padding-bottom:4.5rem}}

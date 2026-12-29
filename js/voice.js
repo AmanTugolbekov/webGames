@@ -51,11 +51,15 @@ export async function prepare(ids) {
   return failed;
 }
 
+export const context = () => ctx;
+let speak = () => {};
+export const onSpeak = (fn) => { speak = fn; };
 export const duration = (id) => buffers.get(id)?.duration || 0;
 
 export function stop() {
   const c = current;
   current = null;
+  speak(false);
   if (c) { try { c.src.stop(); } catch { /* уже закончилась */ } c.done(); }
 }
 
@@ -73,9 +77,10 @@ export async function play(id, onstart) {
     src.buffer = buffer;
     src.connect(ctx.destination);
     const me = (current = { src, done });
+    speak(true);
     const late = Math.min(1, ctx.outputLatency || ctx.baseLatency || 0) * 1000;
     if (onstart) setTimeout(() => { if (current === me) onstart(); }, late);
-    src.onended = () => setTimeout(() => { if (current === me) current = null; done(); }, late);
+    src.onended = () => setTimeout(() => { if (current === me) { current = null; speak(false); } done(); }, late);
     src.start();
   });
 }
