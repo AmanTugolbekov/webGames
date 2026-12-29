@@ -1,4 +1,4 @@
-// Тексты фраз. Имя ключа = имя файла в /audio.
+// Тексты фраз. Записи лежат в /audio, см. js/packs.js.
 export const LINES = {
   "golova": "Голова!",
   "plechi": "Плечи!",

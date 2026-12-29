@@ -1,5 +1,6 @@
 // Голос ведущего: заранее записанные фразы через Web Audio (точный старт, без задержек).
 import { LINES } from "./lines.js";
+import { PACKS, VERSION } from "./packs.js";
 
 let ctx, current;
 const buffers = new Map();
@@ -15,10 +16,26 @@ export function unlock() {
 document.addEventListener("visibilitychange", () => { if (ctx && !document.hidden) ctx.resume().catch(() => {}); });
 
 const files = new Map();
-const fetchFile = (id) => {
-  if (!files.has(id)) files.set(id, fetch(`/audio/${id}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .catch(() => { files.delete(id); return null; }));
-  return files.get(id);
+const download = async (url) => {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(r.status);
+      return await r.arrayBuffer();
+    } catch (e) {
+      if (i === 2) throw e;
+      await wait(1000 * (i + 1));
+    }
+  }
+};
+const once = (url) => {
+  if (!files.has(url)) files.set(url, download(url).catch(() => { files.delete(url); return null; }));
+  return files.get(url);
+};
+const fetchFile = async (id) => {
+  const [pack, from, to] = PACKS[id] || [];
+  const data = await once(pack ? `/audio/${pack}.pack?v=${VERSION}` : `/audio/${id}.mp3`);
+  return data && (pack ? data.slice(from, to) : data.slice(0));
 };
 export const prefetch = (ids) => ids.forEach(fetchFile);
 
@@ -29,7 +46,7 @@ export async function prepare(ids) {
   await Promise.all(ids.map(async (id) => {
     if (buffers.has(id)) return;
     const data = await fetchFile(id);
-    try { buffers.set(id, await new Promise((ok, no) => ctx.decodeAudioData(data.slice(0), ok, no))); } catch { failed++; }
+    try { buffers.set(id, await new Promise((ok, no) => ctx.decodeAudioData(data, ok, no))); } catch { failed++; }
   }));
   return failed;
 }
