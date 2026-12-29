@@ -1,0 +1,61 @@
+// Голос ведущего: заранее записанные фразы через Web Audio (точный старт, без задержек).
+import { LINES } from "./lines.js";
+
+let ctx, current;
+const buffers = new Map();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Вызывать прямо в обработчике нажатия, иначе iPhone не разрешит звук.
+export function unlock() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx ??= new AC();
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (ctx && !document.hidden) ctx.resume().catch(() => {}); });
+
+const files = new Map();
+const fetchFile = (id) => {
+  if (!files.has(id)) files.set(id, fetch(`/audio/${id}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .catch(() => { files.delete(id); return null; }));
+  return files.get(id);
+};
+export const prefetch = (ids) => ids.forEach(fetchFile);
+
+// Возвращает число фраз, которые не загрузились.
+export async function prepare(ids) {
+  let failed = 0;
+  await Promise.all(ids.map(async (id) => {
+    if (buffers.has(id)) return;
+    const data = await fetchFile(id);
+    try { buffers.set(id, await new Promise((ok, no) => ctx.decodeAudioData(data.slice(0), ok, no))); } catch { failed++; }
+  }));
+  return failed;
+}
+
+export function stop() {
+  const c = current;
+  current = null;
+  if (c) { try { c.src.stop(); } catch { /* уже закончилась */ } c.done(); }
+}
+
+// onstart срабатывает, когда звук реально слышен (с учётом Bluetooth-колонки).
+export async function play(id, onstart) {
+  stop();
+  const buffer = buffers.get(id);
+  if (!ctx || ctx.state !== "running" || !buffer) {
+    onstart?.();
+    await wait(600 + (LINES[id]?.length || 0) * 55);
+    return;
+  }
+  await new Promise((done) => {
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    const me = (current = { src, done });
+    const late = Math.min(1, ctx.outputLatency || ctx.baseLatency || 0) * 1000;
+    if (onstart) setTimeout(() => { if (current === me) onstart(); }, late);
+    src.onended = () => setTimeout(() => { if (current === me) current = null; done(); }, late);
+    src.start();
+  });
+}
