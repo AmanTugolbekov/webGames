@@ -77,7 +77,12 @@ export const LINES = {
   "f_nose": "Чей это нос?",
   "f_mouth": "Чья это улыбка?",
   "f_answer": "Есть ответ! Проверяем!",
-  "f_end": "Игра окончена! Поздравляем знатока звёзд!"
+  "f_end": "Игра окончена! Поздравляем знатока звёзд!",
+  "k_lobby": "Добро пожаловать на новогоднюю викторину! Наведите камеру телефона на экран и заходите в игру.",
+  "k_time": "Время вышло!",
+  "k_board": "Посмотрим на счёт!",
+  "k_last": "Впереди последний вопрос! Всё ещё может измениться!",
+  "k_win": "Викторина окончена! Поздравляем победителя! С Новым годом, друзья!"
 };
 export const PARTS = ["golova", "plechi", "koleni", "nos", "ushi", "pyatki", "lokti", "zhivot", "spina", "shcheki", "makushka", "brovi", "noski", "podborodok", "sheya", "guby", "zatylok"];
 export const TRICKS = ["pupok", "poyasnica", "pravoe_uho", "pravoe_koleno", "pravyj_lokot", "pravaya_pyatka", "palcy"];

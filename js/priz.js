@@ -11,7 +11,7 @@ const HOST = {
 // Человек не успевает отреагировать быстрее: касание раньше считаем угадыванием.
 const HUMAN_MS = 100;
 const NEXT = ["p_next1", "p_next2", "p_next3"], FALSE = ["p_false1", "p_false2", "p_false3"], POINT = ["p_point1", "p_point2", "p_point3"];
-const ALL = Object.keys(LINES).filter((id) => !/^[sf]_/.test(id));
+const ALL = Object.keys(LINES).filter((id) => !/^[sfk]_/.test(id));
 
 let run = 0; // Меняется при каждом переходе: старые таймеры и озвучка видят это и замолкают.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

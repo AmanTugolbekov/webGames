@@ -24,6 +24,7 @@ export const prefetch = (ids) => ids.forEach(fetchFile);
 
 // Возвращает число фраз, которые не загрузились.
 export async function prepare(ids) {
+  if (!ctx) return ids.length;
   let failed = 0;
   await Promise.all(ids.map(async (id) => {
     if (buffers.has(id)) return;
@@ -32,6 +33,8 @@ export async function prepare(ids) {
   }));
   return failed;
 }
+
+export const duration = (id) => buffers.get(id)?.duration || 0;
 
 export function stop() {
   const c = current;
