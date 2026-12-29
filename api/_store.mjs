@@ -14,6 +14,32 @@ export async function redis(...commands) {
   if (!res.ok) throw new Fail(502, "storage");
   return (await res.json()).map((r) => { if (r.error) throw new Fail(502, "storage"); return r.result; });
 }
+// Подписка на канал Redis. Возвращается, когда подписка заработала; дальше сама восстанавливается до отмены.
+export function subscribe(channel, ontext, signal) {
+  const head = `message,${channel},`;
+  return new Promise((ready) => {
+    const late = setTimeout(ready, 3000);
+    (async () => {
+      while (!signal.aborted) {
+        try {
+          const res = await fetch(`${url().replace(/\/$/, "")}/subscribe/${encodeURIComponent(channel)}`, { method: "POST", headers: { Authorization: `Bearer ${token()}`, Accept: "text/event-stream" }, signal });
+          if (!res.ok) throw new Error(`subscribe ${res.status}`);
+          let rest = ""; const utf = new TextDecoder();
+          for await (const part of res.body) {
+            rest += utf.decode(part, { stream: true });
+            const lines = rest.split("\n"); rest = lines.pop();
+            for (const l of lines) {
+              const text = l.replace(/^data: ?/, "").replace(/\r$/, "");
+              if (text.startsWith("subscribe,")) { clearTimeout(late); ready(); } else if (text.startsWith(head)) ontext(text.slice(head.length));
+            }
+          }
+        } catch (e) { if (!signal.aborted) console.error(e.message); }
+        if (!signal.aborted) await new Promise((r) => setTimeout(r, 500));
+      }
+      ready();
+    })();
+  });
+}
 export const id = (n = 16) => randomBytes(n).toString("base64url");
 export const pairs = (flat) => { const out = []; for (let i = 0; i < (flat?.length || 0); i += 2) out.push([flat[i], JSON.parse(flat[i + 1])]); return out; };
 

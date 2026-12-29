@@ -1,4 +1,5 @@
-// Связь телефона с большим экраном: WebRTC напрямую, сервер нужен только для знакомства.
+// Связь телефона с большим экраном: сначала пробуем напрямую (WebRTC), не вышло — через сервер (relay.js).
+import { joinRelay, hostRelay } from "./relay.js";
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -49,27 +50,38 @@ const opened = (ch, ms) => new Promise((ok, no) => {
 });
 
 /* ---------- Телефон ---------- */
-export async function connect(code) {
+async function direct(code, drop) {
   const pc = new RTCPeerConnection({ iceServers: ICE });
-  try {
-    const slow = tap(pc.createDataChannel("slow")), fast = pc.createDataChannel("fast", { ordered: false, maxRetransmits: 0 });
-    await pc.setLocalDescription(await pc.createOffer());
-    await gathered(pc);
-    const { id } = await call("offer", { code, sdp: pc.localDescription.sdp }, 3);
-    let sdp = null;
-    for (let i = 0; i < 25 && !sdp; i++) { await sleep(700); sdp = (await call("reply", { code, id }, 3)).sdp; }
-    if (!sdp) throw Object.assign(new Error(), { code: "no-host" });
-    await pc.setRemoteDescription({ type: "answer", sdp });
-    await opened(slow, 12000);
-    return wire(pc, slow, fast);
-  } catch (e) { pc.close(); throw e; }
+  drop.push(() => pc.close());
+  const slow = tap(pc.createDataChannel("slow")), fast = pc.createDataChannel("fast", { ordered: false, maxRetransmits: 0 });
+  await pc.setLocalDescription(await pc.createOffer());
+  await gathered(pc);
+  const { id } = await call("offer", { code, sdp: pc.localDescription.sdp }, 3);
+  let sdp = null;
+  for (let i = 0; i < 25 && !sdp; i++) { await sleep(700); sdp = (await call("reply", { code, id }, 3)).sdp; }
+  if (!sdp) throw Object.assign(new Error(), { code: "no-host" });
+  await pc.setRemoteDescription({ type: "answer", sdp });
+  await opened(slow, 4500); // в одной сети хватает доли секунды
+  return wire(pc, slow, fast);
+}
+let far = 0; // до какого времени сразу идём через сервер, без попытки напрямую
+export async function connect(code) {
+  const drop = [];
+  if (Date.now() > far) {
+    try { return await direct(code, drop); } catch (e) { drop.forEach((f) => f()); if (["no-room", "no-storage", "full", "no-host"].includes(e.code)) throw e; }
+  }
+  const { id } = await call("offer", { code, sdp: "relay" }, 3);
+  const peer = await joinRelay(code, id);
+  far = Date.now() + 20 * 60e3;
+  return peer;
 }
 
 /* ---------- Большой экран ---------- */
 export function listen({ code, key, onpeer, ontrouble, busy }) {
   let on = true;
-  const seen = new Set();
+  const seen = new Set(), bridge = hostRelay({ code, key, onpeer });
   async function accept({ id, sdp }) {
+    if (sdp === "relay") { bridge.add(id); return call("answer", { code, key, id, sdp }, 3).catch(() => {}); }
     const pc = new RTCPeerConnection({ iceServers: ICE });
     try {
       const got = {};
@@ -95,5 +107,5 @@ export function listen({ code, key, onpeer, ontrouble, busy }) {
       await sleep(busy?.() ? 4000 : 1200);
     }
   })();
-  return () => { on = false; };
+  return () => { on = false; bridge.end(); };
 }

@@ -214,7 +214,7 @@ function hudTick(dt) {
     if (item !== v.item) { v.item = item; el.item.className = `slot${item ? " on" : ""}${item === "?" ? " roll" : ""}`; el.item.style.setProperty("--c", ITEMS[item]?.[1] || ""); el.item.innerHTML = item === "?" ? "<b>?</b>" : item ? icon(item) : ""; }
     el.frost.classList.toggle("on", k.slow > 0);
     if (k.done) esc(el.say, `${k.place}-е место!`); else if (k.wrong > 0.6) { esc(el.say, "Не туда!"); v.until = 0; } else if (k.auto) esc(el.say, "Телефон отключился"); else if (!(v.until > performance.now())) esc(el.say, race.left < 15 ? `Осталось ${Math.ceil(Math.max(0, race.left))} сек` : "");
-    const msg = { t: "hud", place: k.place, lap, laps: cfg.laps, item: k.item, roll: k.roll > 0 ? 1 : 0, tip: k.done ? `Финиш! ${k.place}-е место` : k.drift ? "Отпустите дрифт — будет ускорение" : k.wrong > 0.6 ? "Не туда!" : "" }, key = JSON.stringify(msg);
+    const msg = { t: "hud", place: k.place, lap, laps: cfg.laps, item: k.item, roll: k.roll > 0 ? 1 : 0, tip: k.done ? `Финиш! ${k.place}-е место` : k.wrong > 0.6 ? "Не туда!" : "" }, key = JSON.stringify(msg);
     if (key !== v.p.sent) { v.p.sent = key; v.p.peer?.send(msg); }
   }
   const p = map.getContext("2d"); p.clearRect(0, 0, 320, 320); p.lineJoin = "round";
@@ -225,6 +225,8 @@ function hudTick(dt) {
 const say = (k, text, ms = 1300) => { const v = views.find((v) => v.p.kart === k); if (v) { esc(v.el.say, text); v.until = performance.now() + ms; } };
 const buzz = (k, ms) => k.who?.peer?.send({ t: "buzz", ms });
 let quiet = 0;
+// Подсказки показываем на большом экране и только первые два раза, чтобы не отвлекать.
+const hint = (k, id, text) => { const p = k.who; if (!p) return; p.hints ||= {}; if ((p.hints[id] = (p.hints[id] || 0) + 1) <= 2) say(k, text, 1500); };
 function hear(what, k, more) {
   if (what === "over") return finish(race);
   // Звуки только для живых игроков, чужие удары не шумят.
@@ -235,9 +237,9 @@ function hear(what, k, more) {
   if (what === "hit") { fx.hit(); buzz(k, [120, 40, 160]); say(k, more?.who ? `${more.who.name} попадает в вас!` : "Попали!"); if (more?.human && more !== k) say(more, `Есть! ${k.name} кружится`); }
   if (what === "frozen") { say(k, "Метель!"); buzz(k, 200); }
   if (what === "block") { fx.shield(); say(k, "Щит спас!"); }
-  if (what === "box") fx.box(); if (what === "item") { fx.item(); buzz(k, 30); }
+  if (what === "box") fx.box(); if (what === "item") { fx.item(); buzz(k, 30); hint(k, "item", "Жмите «Предмет»!"); }
   if (what === "boost" && now - quiet > 250) { quiet = now; fx.boost(); buzz(k, 40); }
-  if (what === "charge") { fx.charge(); buzz(k, 15); } if (what === "drift") fx.hop();
+  if (what === "charge") { fx.charge(); buzz(k, 15); hint(k, "drift", "Отпустите дрифт!"); } if (what === "drift") fx.hop();
   if ((what === "wall" || what === "bump") && now - quiet > 250) { quiet = now; fx.thud(); buzz(k, 50); }
   if (what === "lap") { fx.open(); if (k.lap === cfg.laps && k.human) { say(k, "Последний круг!", 2200); if (!race.told) { race.told = true; voice.play("g_last"); } } }
   if (what === "finish") { fx.right(); buzz(k, [80, 60, 80, 60, 200]); if (!race.won) { race.won = true; voice.play("g_win"); } }

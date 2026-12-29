@@ -1,11 +1,12 @@
 // Знакомство телефонов с большим экраном гонок. Здесь проходит только обмен адресами WebRTC:
-// управление, имена и фото идут напрямую с телефона на экран.
+// управление, имена и фото идут напрямую с телефона на экран. Если напрямую не вышло, телефон
+// присылает вместо адреса слово relay, и дальше всё идёт через api/relay.mjs.
 import { randomInt } from "node:crypto";
 import { Fail, redis, id, pairs, serve } from "./_store.mjs";
 
 const TTL = 4 * 3600, MAX_WAITING = 24, MAX_SDP = 12000;
 const room = (code) => { if (!/^\d{5}$/.test(code)) throw new Fail(404, "no-room"); return `race:${code}`; };
-const sdpOk = (s) => typeof s === "string" && s.startsWith("v=0") && s.length <= MAX_SDP;
+const sdpOk = (s) => s === "relay" || (typeof s === "string" && s.startsWith("v=0") && s.length <= MAX_SDP);
 
 async function asHost({ code, key }, ...commands) {
   const r = room(code);

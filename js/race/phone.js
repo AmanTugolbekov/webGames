@@ -5,7 +5,7 @@ import { connect, sleep } from "./net.js";
 import { RACERS, ITEMS, icon, FACE_SPOT } from "./cast.js";
 
 const pid = load("racePid", null) || Math.random().toString(36).slice(2) + Date.now().toString(36); save("racePid", pid);
-const me = { name: load("raceName", ""), char: load("raceChar", null), assist: load("raceAssist", true), photo: null, ready: false };
+const me = { name: load("raceName", ""), char: load("raceChar", null), assist: load("raceAssist", true), tilt: load("raceTilt", true), photo: null, ready: false };
 let peer, code, taken = {}, phase = "lobby", view = "", hud = {}, redraw = () => {};
 const input = { steer: 0, drift: 0, use: 0 };
 
@@ -42,6 +42,23 @@ function receive(m) {
 }
 function follow() { if (phase === "race" && hud.in) joystick(); else waiting(); }
 
+/* ---------- Наклон телефона ---------- */
+// Угол к горизонту вдоль экрана: одинаково работает, держат ли телефон стоя, лёжа или боком.
+let lean = 0, leaned = 0;
+const turned = () => ((screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI) / 180;
+function onlean(e) {
+  if (e.beta === null || e.gamma === null) return;
+  const b = (e.beta * Math.PI) / 180, g = (e.gamma * Math.PI) / 180, a = turned();
+  const side = -Math.cos(b) * Math.sin(g) * Math.cos(a) - Math.sin(b) * Math.sin(a);
+  lean = (-Math.asin(Math.max(-1, Math.min(1, side))) * 180) / Math.PI; leaned = performance.now();
+}
+addEventListener("deviceorientation", onlean);
+// iPhone спрашивает разрешение и только в ответ на нажатие.
+const allowTilt = () => { const D = window.DeviceOrientationEvent; if (me.tilt && D?.requestPermission) return D.requestPermission().then((r) => { if (r !== "granted") me.tilt = false; }).catch(() => {}); };
+const chooser = (after) => h("div.two.steer", { role: "group", "aria-label": "Как рулить" }, ...[[true, "Наклон телефона"], [false, "Палец"]].map(([v, text]) => h(`button.mode${me.tilt === v ? ".on" : ""}`, { type: "button", "aria-pressed": String(me.tilt === v), onclick: async (e) => {
+  me.tilt = v; save("raceTilt", v); const box = e.currentTarget.parentNode; await allowTilt(); box.replaceWith(chooser(after)); after?.();
+} }, text)));
+
 /* ---------- Кто я ---------- */
 const portrait = (char, photo, cls = "") => h(`div.portrait${cls}`, {}, h("img", { src: `/racers/${char}.webp`, alt: "" }),
   photo && h("img.mug", { src: photo, alt: "", style: `left:${(FACE_SPOT.x - FACE_SPOT.w / 2) * 100}%;top:${(FACE_SPOT.y - FACE_SPOT.h / 2) * 100}%;width:${FACE_SPOT.w * 100}%;height:${FACE_SPOT.h * 100}%` }));
@@ -63,12 +80,13 @@ function form(error) {
   draw();
   show("", h("h1", {}, "Кто за рулём?"), note, preview,
     h("div.add", {}, name), h("div", {}, face, h("p.small", {}, "Фото попадёт на лицо гонщика. Оно идёт сразу на большой экран и нигде не сохраняется.")), grid,
+    h("div.how", {}, h("h2", {}, "Чем рулить?"), chooser()),
     h("label.check", {}, h("input", { type: "checkbox", checked: me.assist, onchange: (e) => { me.assist = e.target.checked; } }), h("span", {}, "Помогать на поворотах")),
     btn("На старт", () => {
       me.name = name.value.trim().replace(/\s+/g, " ");
       if (!me.name) { note.hidden = false; note.textContent = "Введите имя."; name.focus(); return; }
       save("raceName", me.name); save("raceChar", me.char); save("raceAssist", me.assist);
-      full(); sendMe();
+      allowTilt(); full(); sendMe();
     }, "big"));
 }
 // На Android джойстик занимает весь экран и ложится на бок, iPhone этого не разрешает.
@@ -107,7 +125,8 @@ function waiting() {
   Object.assign(input, { steer: 0, drift: 0 });
   const end = phase === "end" && hud.in;
   show("mid.center", h("h1", {}, end ? (hud.place === 1 ? "Победа!" : `${hud.place}-е место`) : phase === "race" ? "Гонка уже идёт" : "Вы на старте!"),
-    portrait(me.char, me.photo, ".large"), h("p.lead", {}, end ? `Очков за гонку: ${hud.points}` : phase === "race" ? "Вы поедете в следующей." : "Смотрите на большой экран. Когда гонка начнётся, телефон станет джойстиком."),
+    portrait(me.char, me.photo, ".large"), h("p.lead", {}, end ? `Очков за гонку: ${hud.points}` : phase === "race" ? "Вы поедете в следующей." : me.tilt ? "Держите телефон двумя руками и наклоняйте, как руль. Левая половина экрана — предмет, правая — дрифт. Смотреть на телефон не нужно." : "Слева водите пальцем в любом месте, справа сверху предмет, снизу дрифт. Смотреть на телефон не нужно."),
+    !end && phase !== "race" && chooser(() => waiting()),
     btn("Изменить гонщика", () => { form(); }, "alt"));
 }
 
@@ -115,16 +134,26 @@ function waiting() {
 function joystick() {
   if (view === "joy") return redraw();
   view = "joy"; input.steer = input.drift = 0;
-  const color = RACERS.find((r) => r.id === me.char).color;
-  const knob = h("i"), base = h("div.base", {}, h("span", {}, "‹"), knob, h("span", {}, "›")), pad = h("div.pad-steer", { role: "slider", "aria-label": "Руль", "aria-valuemin": -100, "aria-valuemax": 100, "aria-valuenow": 0 }, base, h("p", {}, "Ведите пальцем влево и вправо"));
+  const color = RACERS.find((r) => r.id === me.char).color, tilt = me.tilt, since = performance.now();
+  const knob = h("i"), base = h("div.base", {}, h("span", {}, "‹"), knob, h("span", {}, "›")), pad = h("div.pad-steer", { role: "slider", "aria-label": "Руль", "aria-valuemin": -100, "aria-valuemax": 100, "aria-valuenow": 0 }, base, h("p", {}, "Палец в любом месте слева"));
   const drift = h("button.skid", { type: "button" }, "Дрифт"), use = h("button.use", { type: "button", "aria-label": "Предмет" });
-  const place = h("b"), lap = h("span"), tip = h("p.tip", { role: "status" });
+  const bar = h("i"), place = h("b"), lap = h("span"), tip = h("p.tip", { role: "status" });
   let finger = null, from = 0, r = 70;
   const steer = (v) => { v = Math.max(-1, Math.min(1, v)); knob.style.transform = `translateX(${v * r}px)`; input.steer = Math.abs(v) < 0.07 ? 0 : Math.sign(v) * Math.abs(v) ** 1.25; send(); };
   pad.addEventListener("pointerdown", (e) => { if (finger !== null) return; finger = e.pointerId; pad.setPointerCapture(finger); const b = pad.getBoundingClientRect(); from = e.clientX; r = Math.min(80, b.width * 0.24); base.style.left = `${e.clientX - b.left}px`; base.style.top = `${e.clientY - b.top}px`; pad.classList.add("held"); steer(0); });
-  pad.addEventListener("pointermove", (e) => { if (e.pointerId === finger) steer((e.clientX - from) / r); });
+  pad.addEventListener("pointermove", (e) => { if (e.pointerId !== finger) return;
+    // Центр руля тянется за пальцем: чтобы повернуть обратно, не нужно возвращаться через весь экран.
+    const d = e.clientX - from; if (Math.abs(d) > r) { from = e.clientX - Math.sign(d) * r; base.style.left = `${from - pad.getBoundingClientRect().left}px`; }
+    steer((e.clientX - from) / r); });
   const off = (e) => { if (e.pointerId !== finger) return; finger = null; pad.classList.remove("held"); base.style.left = base.style.top = ""; steer(0); };
   pad.addEventListener("pointerup", off); pad.addEventListener("pointercancel", off);
+  // Наклон: 3° в середине ничего не делают, 28° — руль до упора.
+  tick = () => {
+    if (!tilt || view !== "joy") return;
+    if (!leaned || performance.now() - leaned > 3000) { if (performance.now() - since > 1500 && !leaned) { me.tilt = false; view = ""; joystick(); } return; }
+    const v = Math.max(-1, Math.min(1, (Math.sign(lean) * Math.max(0, Math.abs(lean) - 3)) / 25));
+    input.steer += (v - input.steer) * 0.5; bar.style.transform = `translateX(${input.steer * 100}%)`;
+  };
   const hold = (el, on, end) => { el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); el.classList.add("held"); on(); }); for (const n of ["pointerup", "pointercancel"]) el.addEventListener(n, () => { el.classList.remove("held"); end?.(); }); };
   hold(drift, () => { input.drift = 1; navigator.vibrate?.(15); send(); }, () => { input.drift = 0; send(); });
   hold(use, () => { input.use = (input.use + 1) % 100; send(); });
@@ -136,7 +165,7 @@ function joystick() {
     if (it !== shown) { shown = it; use.className = `use${it ? " full" : ""}${it === "?" ? " roll" : ""}`; use.style.setProperty("--c", ITEMS[it]?.[1] || ""); use.innerHTML = it === "?" ? "<b>?</b>" : it ? `${icon(it)}<span>${ITEMS[it][0]}</span>` : "<span>Предмет</span>"; }
     tip.textContent = hud.tip || "";
   };
-  const el = h("section.joy", { style: `--kart:${color}`, oncontextmenu: (e) => e.preventDefault() }, h("header", {}, place, h("span.who", {}, me.name), lap), pad, tip, h("div.pads", {}, use, drift));
+  const el = h(`section.joy${tilt ? ".tilt" : ""}`, { style: `--kart:${color}`, oncontextmenu: (e) => e.preventDefault() }, h("header", {}, place, h("span.who", {}, me.name), lap), tilt ? h("div.level", { "aria-hidden": "true" }, bar) : pad, tip, h("div.pads", {}, use, drift));
   mount(el); redraw();
 }
 for (const n of ["gesturestart", "dblclick"]) document.addEventListener(n, (e) => { if (view === "joy") e.preventDefault(); }, { passive: false });
@@ -150,5 +179,5 @@ for (const n of ["keydown", "keyup"]) addEventListener(n, (e) => { // удобн
 });
 
 const send = () => peer?.sendFast(new Int8Array([Math.round(input.steer * 100), input.drift, input.use]));
-let beat = 0;
-setInterval(() => { if (view === "joy" || beat++ % 15 === 0) send(); }, 40);
+let beat = 0, tick = () => {};
+setInterval(() => { tick(); if (view === "joy" || beat++ % 15 === 0) send(); }, 40);
