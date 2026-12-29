@@ -52,12 +52,12 @@ async function meet(ws, req) {
     ws.on("close", () => { if (r.host === ws) r.host = null; tidy(); });
   } else {
     if (r.phones.size >= MAX_PHONES && !r.phones.has(id)) return no("full");
-    const publish = publisher(`${base}:h`);
-    r.phones.set(id, ws);
+    const publish = publisher(`${base}:h`), apart = q.has("apart"); // apart — проверка пути через Redis
+    if (!apart) r.phones.set(id, ws);
     ws.on("message", (raw) => {
       const text = `${id} ${raw}`;
       if (!calm()) return;
-      if (open(r.host)) r.host.send(text); else publish(text, raw[0] === 102 && id); // 102 — «f», руль
+      if (!apart && open(r.host)) r.host.send(text); else publish(text, raw[0] === 102 && id); // 102 — «f», руль
     });
     ws.on("close", () => { if (r.phones.get(id) === ws) r.phones.delete(id); tidy(); });
   }
