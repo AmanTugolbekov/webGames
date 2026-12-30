@@ -80,7 +80,7 @@ gl_FragColor=vec4(col,1.);
   const sand = []; for (let i = 0, n = 0; i < 900 && n < 66; i++) { const west = rnd() < 0.45, x = west ? -166 + rnd() * 34 : -120 + rnd() * 280, z = west ? -90 + rnd() * 175 : -134 + rnd() * 22, f = shore(x, z); if (f < 4 || f > 15 || track.near(x, z).dist < WALL + 3.5 || Math.abs(x - 34) < 6 || (!west && x > -12 && x < 20) || sand.some((o) => o.at.distanceTo(new T.Vector3(x, o.at.y, z)) < 6.5)) continue; n++; sand.push({ at: new T.Vector3(x, track.ground(x, z), z), turn: west ? -X : PI }); }
   [RED, "#1FB5C9", "#FF9A1F"].forEach((c, i) => place(tree(umbrella(c)), mat, sand.filter((_, j) => j % 3 === i)));
   // Большие буквы на берегу
-  stand([face(19, 3.5, M.lake, [0, 0.5, 0.3], 0, { glow: true }, RED), ...[0.15, 0, -0.15].map((z) => face(19, 3.5, M.lake, [0, 0.5, z], 0, {}, "#8E1026")), box(19, 0.5, 1.6, WHITE)], 8, -127, -0.5, 1.15);
+  stand([box(21, 4.6, 0.5, WHITE, [0, 0.9, 0]), box(21.6, 0.35, 0.8, BLUE, [0, 5.5, 0]), box(21.6, 0.35, 0.8, BLUE, [0, 0.6, 0]), ...[-8.5, 8.5].map((x) => box(0.6, 1.6, 0.6, BLUE, [x, -0.8, 0])), face(19.4, 3.6, M.lake, [0, 1.4, 0.3], 0, { glow: true }, RED), face(19.4, 3.6, M.lake, [0, 1.4, -0.3], PI, { glow: true }, RED)], 6, -126, -0.45);
 
   /* ---------- Колесо обозрения в Бостери ---------- */
   const y0 = track.ground(-66, -42), wheel = new T.Mesh(tree(wheelParts(K, 18, [RED, GOLD, "#1FB5C9", "#FFFFFF"])), mat); wheel.position.set(-66, y0 + 22, -42); wheel.rotation.order = "YXZ"; wheel.rotation.y = 0.9; scene.add(wheel); track.wheel = wheel;

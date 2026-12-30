@@ -72,7 +72,7 @@ export function build(ctx) {
   const cloth = new T.PlaneGeometry(13, 7.8, 16, 4).translate(6.5, 0, 0), uv = cloth.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, M.flag[0] + uv.getX(i) * M.flag[2], M.flag[1] + uv.getY(i) * M.flag[3]);
   const flag = new T.Mesh(cloth, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { t: clock, map: { value: mat.map } }, vertexShader: "uniform float t;varying vec2 u;varying float s;void main(){u=uv;vec3 p=position;float a=p.x*.55-t*4.2;p.z+=sin(a)*p.x*.11;p.y-=p.x*p.x*.012;s=.9+cos(a)*.16;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}", fragmentShader: "uniform sampler2D map;varying vec2 u;varying float s;void main(){gl_FragColor=vec4(texture2D(map,u).rgb*s,1.);\n#include <colorspace_fragment>\n}" }));
   flag.position.set(56, track.ground(56, -84) + 27, -84); flag.rotation.y = -0.35; scene.add(flag);
-  stand([face(15, 2.9, M.love, [0, 0.4, 0], 0, G), box(15.4, 0.4, 1.4, "#C2122E")], 10, -90, PI, 1, 0.25);
+  stand([box(16.4, 3.9, 0.5, "#2A2F78", [0, 0.4, 0]), box(17, 0.4, 0.9, GOLD, [0, 0, 0]), box(17, 0.3, 0.9, SNOW, [0, 4.3, 0]), face(15, 2.9, M.love, [0, 0.9, 0.3], 0, G), face(15, 2.9, M.love, [0, 0.9, -0.3], PI, G)], 10, -90, PI, 1, 0.25);
   // Фонтаны с подсветкой
   for (const x of [18, 43]) stand([tube(4, 4.2, 0.9, "#D8D6EA", [0, 0, 0], 20), tube(3.5, 3.5, 0.1, "#58C6FF", [0, 0.9, 0], 20, undefined, G), ...Array.from({ length: 9 }, (_, i) => { const a = i * 0.698; return solid(new T.ConeGeometry(0.28, i ? 2.6 : 4.6, 6), i ? "#A9E6FF" : "#FFFFFF", [i ? Math.sin(a) * 2.4 : 0, i ? 2.1 : 3.2, i ? Math.cos(a) * 2.4 : 0], [0, 0, 0], G); })], x, -82, 0, 0.8, 0.2);
   take(32, -65, 40);
