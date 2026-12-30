@@ -4,9 +4,10 @@ import { makeKart, part, merge } from "./models.js";
 import { HALF, WALL, RAMP } from "./track.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const TOP = 31, GRAVITY = 34, UP = new T.Vector3(0, 1, 0), DT = 1 / 60;
+const TOP = 31, GRAVITY = 34, X = Math.PI / 2, UP = new T.Vector3(0, 1, 0), DT = 1 / 60;
 const LEVELS = [[0.75, 0.7, "#6FC3FF"], [1.6, 1.25, "#FFB02E"], [2.7, 2, "#FF5CC8"]]; // секунды дрифта, длина ускорения, цвет искр
 
 // Чем дальше от первого места, тем сильнее предметы.
@@ -26,7 +27,7 @@ export class Race {
       const model = makeKart(r.char, r.photo), k = track.N - 5 - Math.floor(i / 2) * 4 - (i % 2) * 2, lat = i % 2 ? 3.4 : -3.4, p = track.point(k, lat);
       this.group.add(model.root);
       return { ...r, i, model, x: p.x, z: p.z, y: p.y, h: track.heading(k), move: track.heading(k), v: 0, vy: 0, air: 0, near: track.near(p.x, p.z), lap: 0, prog: k - track.N, q: 0,
-        input: { steer: 0, drift: false }, assist: r.assist ?? !r.human, auto: !r.human, drift: 0, charge: 0, boost: 0, item: null, roll: 0, shield: 0, spin: 0, safe: 0, slow: 0, wrong: 0, stuck: 0, done: 0, place: i + 1,
+        input: { steer: 0, drift: false }, assist: r.assist ?? !r.human, auto: !r.human, drift: 0, charge: 0, boost: 0, item: null, roll: 0, shield: 0, spin: 0, safe: 0, slow: 0, yaw: 0, px: 0, pz: 0, draft: 0, sag: 0, sagv: 0, wrong: 0, stuck: 0, done: 0, place: i + 1,
         skill: 0.93 + Math.random() * 0.07, lane: (Math.random() - 0.5) * 9, think: 0, wait: 0, roll3d: 0, pitch: 0, cam: null };
     });
     this.order = [...this.karts];
@@ -106,7 +107,7 @@ export class Race {
       // Помощь: подруливает к дороге, заметнее всего, когда игрок сам не рулит или уходит на обочину.
       k.lane = clamp(k.near.lat, -4.5, 4.5);
       const hint = this.pilot(k, 0), edge = clamp((Math.abs(k.near.lat) - 5) / 4, 0, 1);
-      steer = clamp(steer + hint * (0.5 * (1 - Math.abs(steer) * 0.6) + edge * 0.5) * (k.drift ? 0.3 : 1), -1, 1);
+      steer = clamp(steer + hint * (0.5 * (1 - Math.abs(steer) * 0.6) + edge * 0.5) * (k.drift ? 0.55 : 1), -1, 1);
     }
     if (robot && f && k.item && !k.wait && !k.done) this.use(k);
 
@@ -126,23 +127,29 @@ export class Race {
       const before = LEVELS.findLastIndex(([s]) => k.charge >= s); k.charge += dt * (0.8 + Math.max(0, steer * k.drift) * 0.45);
       if (LEVELS.findLastIndex(([s]) => k.charge >= s) > before) this.hear("charge", k);
     }
-    k.turn = steer; k.h -= rate * dt;
+    // Руль отзывается сразу, но не рывком; в прыжке машину почти не повернуть.
+    if (k.air > 0.12) rate *= 0.45;
+    k.yaw += (rate - k.yaw) * Math.min(1, 20 * dt);
+    k.turn = steer; k.h -= k.yaw * dt;
 
     // Скорость: газ нажат всегда.
-    const off = Math.abs(k.near.lat) > HALF + 0.6 && !k.air;
+    const side = Math.abs(k.near.lat), off = side > HALF + 0.6 && !k.air, slope = k.air || k.v < 5 ? 0 : clamp(k.vy / k.v, -0.15, 0.15);
     let top = TOP * (robot ? k.skill : 1);
     const lead = this.lead ?? 0;
     if (robot && !k.done) top *= clamp(1 + (lead - k.prog) * 0.0011, 0.84, 1.1);
     else if (!k.done) top *= 1 + clamp((this.order[0].prog - k.prog) * 0.00045, 0, 0.07);
     if (k.done) top *= 0.62;
-    if (off && !k.boost) top *= 0.58;
+    if (!k.air && !k.boost) top *= 1 - 0.36 * ease(HALF + 0.5, HALF + 3.6, side); // чем дальше в снег, тем медленнее
+    if (!k.drift) top *= 1 - 0.025 * steer * steer; // крутой поворот стоит скорости, дрифт — нет
+    top *= (1 - slope * 0.7) * (1 + k.draft * 0.08);
     if (k.slow) top *= 0.62;
     if (k.boost) top = TOP * 1.42;
     const gain = k.boost ? 46 : 15;
-    if (f && !k.spin) k.v += clamp(top - k.v, -26 * dt, gain * dt * (1.15 - clamp(k.v / top, 0, 1) * 0.75));
+    if (f && !k.spin) k.v += clamp(top - k.v, -(off || k.slow ? 24 : 15) * dt, gain * dt * (1.15 - clamp(k.v / top, 0, 1) * 0.75));
     if (!f) k.v = 0;
-    k.move += turnTo(k.move, k.h) * Math.min(1, (k.drift ? 3.1 : 9) * dt);
-    k.x += Math.sin(k.move) * k.v * dt; k.z += Math.cos(k.move) * k.v * dt;
+    k.move += turnTo(k.move, k.h) * Math.min(1, (k.drift ? 4.6 : 11) * dt);
+    k.x += (Math.sin(k.move) * k.v + k.px) * dt; k.z += (Math.cos(k.move) * k.v + k.pz) * dt;
+    const fade = Math.exp(-4.5 * dt); k.px *= fade; k.pz *= fade; // толчок от удара затухает
 
     // Дорога под колёсами, снежный отбойник по краям.
     let q = t.near(k.x, k.z, k.near.k);
@@ -150,8 +157,18 @@ export class Race {
     if (Math.abs(q.lat) > WALL) {
       const s = Math.sign(q.lat), p = t.point(q.k, s * WALL), d = t.D[q.k];
       k.x = p.x + d.x * q.along; k.z = p.z + d.z * q.along;
-      const into = turnTo(t.heading(q.k), k.move) * -s;
-      if (into > 0.02) { if (k.v > 14 && into > 0.3) { this.hear("wall", k); this.spray(k.x, k.y + 0.6, k.z, "#FFFFFF", { n: 8, size: 0.35 }); } k.v *= 1 - Math.min(0.5, into * 0.35); const g = t.heading(q.k) + s * 0.06; k.move = g; k.h += turnTo(k.h, g) * 0.35; }
+      // Отбойник: вдоль него машина скользит, а от прямого удара её отбрасывает на дорогу.
+      const g = t.heading(q.k), into = turnTo(g, k.move) * -s, nx = d.z * s, nz = -d.x * s, push = k.px * nx + k.pz * nz;
+      if (push < 0) { k.px -= nx * push * 1.4; k.pz -= nz * push * 1.4; }
+      if (into > 0) {
+        const hard = k.v * Math.sin(Math.min(into, X));
+        if (hard > 5) {
+          k.v = Math.max(k.v * 0.55, k.v - hard * 0.55); const kick = Math.min(9, hard * 0.5); k.px += nx * kick; k.pz += nz * kick; k.h += turnTo(k.h, g) * 0.45; k.yaw = 0;
+          if (hard > 9) k.drift = k.charge = 0;
+          this.hear("wall", k); this.spray(k.x, k.y + 0.6, k.z, "#FFFFFF", { n: 8, size: 0.35 });
+        } else { k.v *= 1 - 0.35 * dt; if (Math.random() < 0.3) this.spray(k.x, k.y + 0.5, k.z, "#FFFFFF", { size: 0.25 }); }
+        k.move = g + s * 0.03; k.h += turnTo(k.h, k.move) * Math.min(1, 5 * dt);
+      }
       q = t.near(k.x, k.z, q.k);
     }
     const dk = ((q.k - k.near.k + t.N * 1.5) % t.N) - t.N / 2;
@@ -165,7 +182,7 @@ export class Race {
     const floor = t.floor(q);
     if (k.air) {
       k.vy -= GRAVITY * dt; k.y += k.vy * dt; k.air += dt;
-      if (k.y <= floor) { if (k.air > 0.45) { this.hear("land", k); this.spray(k.x, floor + 0.2, k.z, t.def.ground[0], { n: 10, speed: 6 }); if (!k.spin) k.boost = Math.max(k.boost, 0.45); } k.y = floor; k.air = 0; k.vy = 0; }
+      if (k.y <= floor) { k.sagv = Math.max(-5, k.sagv + k.vy * 0.28); if (k.air > 0.45) { this.hear("land", k); this.spray(k.x, floor + 0.2, k.z, t.def.ground[0], { n: 10, speed: 6 }); if (!k.spin) k.boost = Math.max(k.boost, 0.45); } k.y = floor; k.air = 0; k.vy = 0; }
     } else {
       const climb = clamp((floor - k.y) / dt, -30, 30), drop = k.y - floor;
       if (drop > 0.35 || (k.vy > 3 && climb < k.vy - 9)) { k.air = 0.01; k.vy = clamp(k.vy, 0, 13); k.y += k.vy * dt; }
@@ -176,9 +193,10 @@ export class Race {
     const away = Math.cos(k.h - t.heading(q.k));
     k.wrong = this.live && away < -0.35 && !k.spin ? k.wrong + dt : 0;
     k.stuck = this.live && k.v < 3 && !k.spin ? k.stuck + dt : 0;
-    if (k.wrong > 2.5 || k.stuck > 2) { const p = t.point(q.k, clamp(q.lat, -4, 4)); Object.assign(k, { x: p.x, z: p.z, h: t.heading(q.k), move: t.heading(q.k), v: 10, wrong: 0, stuck: 0, safe: 1.5, drift: 0 }); }
+    if (k.wrong > 2.5 || k.stuck > 2) { const p = t.point(q.k, clamp(q.lat, -4, 4)); Object.assign(k, { x: p.x, z: p.z, h: t.heading(q.k), move: t.heading(q.k), v: 10, wrong: 0, stuck: 0, safe: 1.5, drift: 0, px: 0, pz: 0, yaw: 0 }); }
 
     if (!k.air) for (const p of t.pads) { const d = (q.k - p.k + t.N) % t.N; if (d < 6 && Math.abs(q.lat - p.lat) < 2.8) { if (k.boost < 0.5) this.hear("boost", k); k.boost = Math.max(k.boost, 0.95); } }
+    k.sagv += (-k.sag * 190 - k.sagv * 15) * dt; k.sag = clamp(k.sag + k.sagv * dt, -0.2, 0.12); // пружинит после приземления
     if (this.live) this.trail(k, off, dt);
   }
 
@@ -189,19 +207,32 @@ export class Race {
       if (Math.random() < 0.75) this.spray(...back(Math.random() < 0.5 ? 0.9 : -0.9), l < 0 ? "#FFFFFF" : LEVELS[l][2], { speed: 2.5, up: 4, size: l < 0 ? 0.16 : 0.24, life: 0.35 });
     }
     if (k.boost && Math.random() < 0.9) this.spray(...back(Math.random() < 0.5 ? 0.52 : -0.52, 1.8), ["#FFE14A", "#FF9F45", "#FF5C3E"], { speed: 1.2, up: 1, size: 0.34, life: 0.28, vx: s * k.v * 0.5, vz: c * k.v * 0.5 });
+    if (k.draft > 0.5 && Math.random() < 0.5) this.spray(k.x + c * (Math.random() < 0.5 ? 1.3 : -1.3) + s * 2, k.y + 0.7 + Math.random(), k.z - s * (Math.random() < 0.5 ? 1.3 : -1.3) + c * 2, "#DFF3FF", { speed: 0.4, up: 0.4, size: 0.13, life: 0.3 });
     if (off && k.v > 8 && Math.random() < 0.6) this.spray(...back(Math.random() * 1.8 - 0.9), this.track.def.ground[0], { speed: 2, up: 4, size: 0.3, life: 0.45 });
     if (k.slow && Math.random() < 0.3) this.spray(k.x, k.y + 2.4, k.z, "#DDEBFF", { speed: 2, up: 1, size: 0.2 });
   }
 
   bump() {
-    const a = this.karts;
+    const a = this.karts, mass = (k) => (k.shield ? 3 : 1) * (k.boost ? 1.4 : 1);
+    for (const k of a) k.pull = 0;
     for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
       const p = a[i], q = a[j], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 0.01, over = 2.15 - d;
+      // Воздушный карман: едешь вплотную за соперником — разгоняешься сильнее.
+      if (d < 17 && this.live) for (const [me, he, s] of [[p, q, 1], [q, p, -1]]) { const fx = Math.sin(me.move), fz = Math.cos(me.move), ahead = (dx * fx + dz * fz) * s; if (ahead > 2.5 && Math.abs(dx * fz - dz * fx) < 1.7 && me.v > 18 && he.v > 14) me.pull = 1; }
       if (over <= 0 || Math.abs(p.y - q.y) > 1.6) continue;
-      const nx = dx / d, nz = dz / d, wp = q.shield ? 0.85 : 0.5; // карт со щитом тяжелее
-      p.x -= nx * over * (p.shield ? 0.15 : wp); p.z -= nz * over * (p.shield ? 0.15 : wp); q.x += nx * over * (q.shield ? 0.15 : 0.5); q.z += nz * over * (q.shield ? 0.15 : 0.5);
-      if (this.live && this.time - (p.met || 0) > 0.5) { p.met = this.time; this.hear("bump", p); this.spray((p.x + q.x) / 2, p.y + 0.8, (p.z + q.z) / 2, "#FFF3B0", { n: 5 }); }
+      const nx = dx / d, nz = dz / d, mp = mass(p), mq = mass(q), wp = mq / (mp + mq), wq = 1 - wp;
+      p.x -= nx * over * wp; p.z -= nz * over * wp; q.x += nx * over * wq; q.z += nz * over * wq;
+      // Удар с настоящим обменом импульсом: лёгкого отбрасывает сильнее.
+      const vel = (k) => (Math.sin(k.move) * k.v + k.px) * nx + (Math.cos(k.move) * k.v + k.pz) * nz, close = vel(p) - vel(q);
+      if (close <= 0 || !this.live) continue;
+      const hit = Math.min(close * 1.5, 16) + 1.2;
+      for (const [k, w, sgn] of [[p, wp, -1], [q, wq, 1]]) {
+        const ix = nx * hit * w * sgn, iz = nz * hit * w * sgn, fx = Math.sin(k.move), fz = Math.cos(k.move), along = clamp(ix * fx + iz * fz, -7, 5);
+        k.v = Math.max(0, k.v + along * 0.7); k.px = clamp(k.px + ix - fx * along, -9, 9); k.pz = clamp(k.pz + iz - fz * along, -9, 9);
+      }
+      if (close > 1.5 && this.time - (p.met || 0) > 0.4) { p.met = this.time; this.hear("bump", p); this.spray((p.x + q.x) / 2, p.y + 0.8, (p.z + q.z) / 2, "#FFF3B0", { n: clamp(Math.round(close), 4, 12) }); }
     }
+    for (const k of a) k.draft = clamp(k.draft + (k.pull ? 1.1 : -1.6) * DT, 0, 1);
   }
 
   /* ---------- Предметы ---------- */
@@ -267,7 +298,7 @@ export class Race {
       k.slide = (k.slide || 0) + (-k.drift * 0.42 - (k.slide || 0)) * Math.min(1, dt * 9);
       root.rotation.set(0, 0, 0); root.rotateY(k.h + k.slide + (k.spin ? (1.15 - k.spin) * 11 : 0)); root.rotateX(k.pitch);
       k.roll3d += (turn * 0.13 * clamp(k.v / 20, 0, 1) - k.roll3d) * Math.min(1, dt * 8);
-      tilt.rotation.z = k.roll3d; tilt.position.y = this.live && !k.air ? Math.sin(now * 38 + k.i) * 0.012 : 0;
+      tilt.rotation.z = k.roll3d; tilt.position.y = k.sag + (this.live && !k.air ? Math.sin(now * 38 + k.i) * 0.012 : 0);
       head.rotation.y = -turn * 0.35; head.rotation.z = turn * 0.12;
       for (const a of axles) { if (a.front) a.turn.rotation.y = -turn * 0.4; a.spin.rotation.x += (k.v * dt) / a.r; }
       bubble.visible = k.shield > 0 && (k.shield > 1.5 || Math.sin(now * 20) > 0);

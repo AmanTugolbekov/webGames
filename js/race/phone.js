@@ -5,7 +5,7 @@ import { connect, sleep } from "./net.js";
 import { RACERS, ITEMS, icon, FACE_SPOT } from "./cast.js";
 
 const pid = load("racePid", null) || Math.random().toString(36).slice(2) + Date.now().toString(36); save("racePid", pid);
-const me = { name: load("raceName", ""), char: load("raceChar", null), assist: load("raceAssist", true), tilt: load("raceTilt", true), photo: null, ready: false };
+const me = { name: load("raceName", ""), char: load("raceChar", null), assist: load("raceAssist", true), steer: load("raceSteer", load("raceTilt", true) === false ? "finger" : "tap"), photo: null, ready: false };
 let peer, code, taken = {}, phase = "lobby", view = "", hud = {}, redraw = () => {};
 const input = { steer: 0, drift: 0, use: 0 };
 
@@ -54,9 +54,9 @@ function onlean(e) {
 }
 addEventListener("deviceorientation", onlean);
 // iPhone спрашивает разрешение и только в ответ на нажатие.
-const allowTilt = () => { const D = window.DeviceOrientationEvent; if (me.tilt && D?.requestPermission) return D.requestPermission().then((r) => { if (r !== "granted") me.tilt = false; }).catch(() => {}); };
-const chooser = (after) => h("div.two.steer", { role: "group", "aria-label": "Как рулить" }, ...[[true, "Наклон телефона"], [false, "Палец"]].map(([v, text]) => h(`button.mode${me.tilt === v ? ".on" : ""}`, { type: "button", "aria-pressed": String(me.tilt === v), onclick: async (e) => {
-  me.tilt = v; save("raceTilt", v); const box = e.currentTarget.parentNode; await allowTilt(); box.replaceWith(chooser(after)); after?.();
+const allowTilt = () => { const D = window.DeviceOrientationEvent; if (me.steer === "tilt" && D?.requestPermission) return D.requestPermission().then((r) => { if (r !== "granted") me.steer = "tap"; }).catch(() => {}); };
+const chooser = (after) => h("div.steer", { role: "group", "aria-label": "Как рулить" }, ...[["tap", "Влево и вправо"], ["tilt", "Наклон телефона"], ["finger", "Палец"]].map(([v, text]) => h(`button.mode${me.steer === v ? ".on" : ""}`, { type: "button", "aria-pressed": String(me.steer === v), onclick: async (e) => {
+  me.steer = v; save("raceSteer", v); const box = e.currentTarget.parentNode; await allowTilt(); box.replaceWith(chooser(after)); after?.();
 } }, text)));
 
 /* ---------- Кто я ---------- */
@@ -125,7 +125,7 @@ function waiting() {
   Object.assign(input, { steer: 0, drift: 0 });
   const end = phase === "end" && hud.in;
   show("mid.center", h("h1", {}, end ? (hud.place === 1 ? "Победа!" : `${hud.place}-е место`) : phase === "race" ? "Гонка уже идёт" : "Вы на старте!"),
-    portrait(me.char, me.photo, ".large"), h("p.lead", {}, end ? `Очков за гонку: ${hud.points}` : phase === "race" ? "Вы поедете в следующей." : me.tilt ? "Держите телефон двумя руками и наклоняйте, как руль. Левая половина экрана — предмет, правая — дрифт. Смотреть на телефон не нужно." : "Слева водите пальцем в любом месте, справа сверху предмет, снизу дрифт. Смотреть на телефон не нужно."),
+    portrait(me.char, me.photo, ".large"), h("p.lead", {}, end ? `Очков за гонку: ${hud.points}` : phase === "race" ? "Вы поедете в следующей." : me.steer === "tap" ? "Держите левую половину экрана, чтобы повернуть налево, правую — направо. Обе сразу — дрифт. Полоса сверху — предмет. Газ сам." : me.steer === "tilt" ? "Держите телефон двумя руками и наклоняйте, как руль. Левая половина экрана — предмет, правая — дрифт. Смотреть на телефон не нужно." : "Слева водите пальцем в любом месте, справа сверху предмет, снизу дрифт. Смотреть на телефон не нужно."),
     !end && phase !== "race" && chooser(() => waiting()),
     btn("Изменить гонщика", () => { form(); }, "alt"));
 }
@@ -134,7 +134,7 @@ function waiting() {
 function joystick() {
   if (view === "joy") return redraw();
   view = "joy"; input.steer = input.drift = 0;
-  const color = RACERS.find((r) => r.id === me.char).color, tilt = me.tilt, since = performance.now();
+  const color = RACERS.find((r) => r.id === me.char).color, mode = me.steer, tilt = mode === "tilt", tap = mode === "tap", since = performance.now();
   const knob = h("i"), base = h("div.base", {}, h("span", {}, "‹"), knob, h("span", {}, "›")), pad = h("div.pad-steer", { role: "slider", "aria-label": "Руль", "aria-valuemin": -100, "aria-valuemax": 100, "aria-valuenow": 0 }, base, h("p", {}, "Палец в любом месте слева"));
   const drift = h("button.skid", { type: "button" }, "Дрифт"), use = h("button.use", { type: "button", "aria-label": "Предмет" });
   const bar = h("i"), place = h("b"), lap = h("span"), tip = h("p.tip", { role: "status" });
@@ -147,10 +147,30 @@ function joystick() {
     steer((e.clientX - from) / r); });
   const off = (e) => { if (e.pointerId !== finger) return; finger = null; pad.classList.remove("held"); base.style.left = base.style.top = ""; steer(0); };
   pad.addEventListener("pointerup", off); pad.addEventListener("pointercancel", off);
+  // Две половины экрана: держим сторону — поворачиваем, обе вместе — дрифт туда, куда уже поворачивали.
+  const fingers = new Map(), sides = ["Влево", "Вправо"].map((t, i) => h("div.turn", {}, h("b", { "aria-hidden": "true" }, i ? "›" : "‹"), h("span", {}, t))), halves = h("div.halves", { role: "group", "aria-label": "Руль: левая и правая половины экрана" }, ...sides, h("p", {}, "Обе вместе — дрифт"));
+  let way = 0, both = 0;
+  const touch = () => {
+    const now = [...fingers.values()], l = now.includes(-1), r2 = now.includes(1);
+    sides[0].classList.toggle("held", l); sides[1].classList.toggle("held", r2);
+    if (l && r2) { both ||= performance.now(); way ||= now[0]; }
+    else { both = 0; way = l ? -1 : r2 ? 1 : 0; input.drift = 0; halves.classList.remove("skids"); if (way * input.steer <= 0) input.steer = way * 0.4; } // первый отклик сразу, дальше плавно
+    send();
+  };
+  const sideOf = (e) => { const b = halves.getBoundingClientRect(); return e.clientX < b.left + b.width / 2 ? -1 : 1; };
+  halves.addEventListener("pointerdown", (e) => { halves.setPointerCapture(e.pointerId); fingers.set(e.pointerId, sideOf(e)); touch(); });
+  halves.addEventListener("pointermove", (e) => { if (fingers.has(e.pointerId) && fingers.get(e.pointerId) !== sideOf(e)) { fingers.set(e.pointerId, sideOf(e)); touch(); } });
+  for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) halves.addEventListener(n, (e) => { if (fingers.delete(e.pointerId)) touch(); });
   // Наклон: 3° в середине ничего не делают, 28° — руль до упора.
   tick = () => {
-    if (!tilt || view !== "joy") return;
-    if (!leaned || performance.now() - leaned > 3000) { if (performance.now() - since > 1500 && !leaned) { me.tilt = false; view = ""; joystick(); } return; }
+    if (view !== "joy") return;
+    if (tap && fingers.size) {
+      input.steer += Math.max(-0.16, Math.min(0.16, way * (input.drift ? 0.45 : 1) - input.steer)); // в дрифте дуга шире, чтобы не разворачивало
+      // Короткое касание второй стороны — просто смена руки, а не дрифт.
+      if (both && !input.drift && performance.now() - both > 130) { input.drift = 1; halves.classList.add("skids"); navigator.vibrate?.(15); }
+    }
+    if (!tilt) return;
+    if (!leaned || performance.now() - leaned > 3000) { if (performance.now() - since > 1500 && !leaned) { me.steer = "tap"; view = ""; joystick(); } return; }
     const v = Math.max(-1, Math.min(1, (Math.sign(lean) * Math.max(0, Math.abs(lean) - 3)) / 25));
     input.steer += (v - input.steer) * 0.5; bar.style.transform = `translateX(${input.steer * 100}%)`;
   };
@@ -165,7 +185,7 @@ function joystick() {
     if (it !== shown) { shown = it; use.className = `use${it ? " full" : ""}${it === "?" ? " roll" : ""}`; use.style.setProperty("--c", ITEMS[it]?.[1] || ""); use.innerHTML = it === "?" ? "<b>?</b>" : it ? `${icon(it)}<span>${ITEMS[it][0]}</span>` : "<span>Предмет</span>"; }
     tip.textContent = hud.tip || "";
   };
-  const el = h(`section.joy${tilt ? ".tilt" : ""}`, { style: `--kart:${color}`, oncontextmenu: (e) => e.preventDefault() }, h("header", {}, place, h("span.who", {}, me.name), lap), tilt ? h("div.level", { "aria-hidden": "true" }, bar) : pad, tip, h("div.pads", {}, use, drift));
+  const el = h(`section.joy${tilt ? ".tilt" : tap ? ".tap" : ""}`, { style: `--kart:${color}`, oncontextmenu: (e) => e.preventDefault() }, h("header", {}, place, h("span.who", {}, me.name), lap), tilt ? h("div.level", { "aria-hidden": "true" }, bar) : tap ? null : pad, tip, h("div.pads", {}, use, tap ? null : drift), tap && halves);
   mount(el); redraw();
 }
 for (const n of ["gesturestart", "dblclick"]) document.addEventListener(n, (e) => { if (view === "joy") e.preventDefault(); }, { passive: false });

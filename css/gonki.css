@@ -109,7 +109,14 @@
 .level i{display:block;width:34%;height:100%;margin-left:33%;border-radius:99px;background:#fff}
 .tilt .tip{top:auto;bottom:calc(1rem + env(safe-area-inset-bottom))}
 .how{display:grid;gap:.5rem;width:100%}.how h2{font-size:1.25rem;margin:0}
-.steer{width:100%}.mode{border:4px solid transparent;background:var(--field);color:inherit;border-radius:18px;padding:.8rem .5rem;font:700 1rem/1.2 Golos,sans-serif;cursor:pointer;touch-action:manipulation}
+/* Лево и право: сверху полоса предмета, ниже две половины руля. */
+.tap.joy{grid-template:auto minmax(5rem,26%) 1fr/1fr}.tap.joy header{grid-column:1}.tap .pads{display:block}.tap .pads .use{width:100%;height:100%}
+.halves{display:grid;grid-template-columns:1fr 1fr;touch-action:none;min-height:0}
+.turn{display:grid;place-content:center;justify-items:center;background:rgba(255,255,255,.16);pointer-events:none}.turn b{font:400 clamp(5rem,24vmin,9rem)/.7 Dela,sans-serif;padding-bottom:.18em}.turn span{font:400 clamp(1.1rem,4.5vmin,1.75rem)/1.1 Dela,sans-serif}
+.turn+.turn{border-left:4px solid rgba(36,23,54,.55)}
+.turn.held{background:rgba(255,255,255,.42)}.skids .turn{background:var(--sun);color:var(--ink);text-shadow:none}
+.halves p{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;bottom:calc(.8rem + env(safe-area-inset-bottom));margin:0;padding:.35rem .9rem;border-radius:99px;background:rgba(36,23,54,.75);font-weight:700;pointer-events:none}
+.steer{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}.mode{border:4px solid transparent;background:var(--field);color:inherit;border-radius:18px;padding:.8rem .5rem;font:700 1rem/1.2 Golos,sans-serif;cursor:pointer;touch-action:manipulation}
 .mode.on{background:#fff;color:var(--ink);border-color:var(--sun)}
 @media(orientation:landscape) and (max-height:500px){
  body:not(:has(.race)) .lights,body:not(:has(.race)) .drift{display:none}
