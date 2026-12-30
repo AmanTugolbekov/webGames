@@ -1,6 +1,7 @@
 // Трассы: дорога по замкнутой кривой, вокруг неё рельеф и украшения.
 import * as T from "../vendor/three.js";
 import { part, merge, light } from "./models.js";
+import * as alatoo from "./alatoo.js";
 import * as bishkek from "./bishkek.js";
 import * as issyk from "./issyk.js";
 
@@ -10,10 +11,10 @@ const random = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; ret
 
 // Точки: [x, z, высота]. pads, rows, ramps — доли круга.
 export const TRACKS = [
-  { id: "alatoo", name: "Горы Ала-Тоо", note: "Снег, юрты и длинные виражи", day: true, seed: 7,
+  { id: "alatoo", name: "Горы Ала-Тоо", note: "Горнолыжка, Бурана и снежные вершины", day: true, seed: 7,
     points: [[0, -118, 0], [58, -122, 1], [112, -98, 5], [128, -44, 9], [92, -8, 10], [104, 42, 7], [142, 84, 4], [112, 132, 2], [48, 128, 5], [22, 84, 9], [-20, 62, 10], [-66, 92, 7], [-118, 106, 3], [-146, 58, 1], [-112, 14, 3], [-68, -10, 6], [-84, -58, 4], [-130, -86, 1], [-98, -126, 0]],
     pads: [0.09, 0.47, 0.8], rows: [0.15, 0.36, 0.6, 0.88], ramps: [0.27, 0.7],
-    sky: ["#3E8DF0", "#CFEBFF"], fog: "#CFE6FF", ground: ["#EEF4FF", "#D3E1FC"], road: "#6B76B8", line: "#FFFFFF", curb: ["#E3203C", "#FFFFFF"], rock: "#8FA3D6", hill: 13, snow: true, decor: "mountain" },
+    sky: ["#3E8DF0", "#CFEBFF"], fog: "#CFE6FF", ground: ["#DDE8FB", "#B7CBF2"], road: "#5F6BA8", line: "#FFFFFF", curb: ["#E3203C", "#FFFFFF"], rock: "#8FA3D6", hill: 13, snow: true, decor: "mountain", flats: alatoo.FLATS },
   { id: "night", name: "Ночной Бишкек", note: "Площадь Ала-Тоо, проспекты и огни города", day: false, seed: 21,
     points: [[0, -112, 0], [70, -114, 0], [116, -104, 0], [126, -58, 1], [110, -22, 2], [54, -18, 3], [36, 16, 3], [66, 44, 2], [118, 48, 1], [132, 92, 0], [100, 124, 0], [30, 122, 1], [-18, 110, 3], [-34, 62, 5], [-70, 40, 4], [-118, 58, 2], [-142, 24, 1], [-124, -16, 0], [-68, -26, 0], [-54, -62, 0], [-88, -96, 0], [-50, -114, 0]],
     pads: [0.06, 0.4, 0.62, 0.86], rows: [0.13, 0.33, 0.55, 0.78], ramps: [0.49],
@@ -56,10 +57,9 @@ export function buildTrack(def) {
   const scene = (track.scene = new T.Scene()), rnd = random(def.seed);
   scene.fog = new T.Fog(def.fog, def.day ? 120 : 90, def.day ? 430 : 340);
   light(scene, def.day);
-  const flat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const lit = new T.MeshLambertMaterial({ vertexColors: true });
   const glow = new T.MeshBasicMaterial({ vertexColors: true, fog: false });
-  const spin = (track.spin = []), clock = (track.clock = { value: 0 }), own = { city: bishkek, lake: issyk }[def.decor], lake = def.decor === "lake", busy = []; // busy — занятые места: [{ x, z, r }]
+  const spin = (track.spin = []), clock = (track.clock = { value: 0 }), own = { mountain: alatoo, city: bishkek, lake: issyk }[def.decor], lake = def.decor === "lake", busy = []; // busy — занятые места: [{ x, z, r }]
 
   /* Небо */
   const sky = new T.Mesh(new T.SphereGeometry(620, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
@@ -72,20 +72,6 @@ export function buildTrack(def) {
   if (!def.day) for (let i = 0; i < 160; i++) { const a = rnd() * 6.28, h = 90 + rnd() * 380, r = 520; far.push(part(new T.IcosahedronGeometry(0.8 + rnd() * 1.3, 0), "#FFFFFF", [Math.sin(a) * r, h, Math.cos(a) * r])); }
   scene.add(new T.Mesh(merge(far), glow));
 
-  /* Горы на горизонте, снег на вершинах */
-  if (!own) {
-  const cap = new T.Color(def.day ? "#FFFFFF" : "#C9C6FF"), rock = new T.Color(def.rock), peaks = [];
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * 6.283 + rnd() * 0.1, h = 60 + rnd() * 95, r = 370 + rnd() * 80, w = 55 + rnd() * 50;
-    const g = part(new T.ConeGeometry(w, h, 7, 5), def.rock, [Math.sin(a) * r, h / 2 - 16, Math.cos(a) * r], [0, rnd() * 6, 0]);
-    const p = g.attributes.position, c = g.attributes.color;
-    for (let v = 0; v < p.count; v += 3) { const top = (p.getY(v) + p.getY(v + 1) + p.getY(v + 2)) / 3 / h, s = top > 0.36 + ((v * 7) % 5) * 0.045; const col = s ? cap : rock; for (let j = 0; j < 3; j++) c.setXYZ(v + j, col.r, col.g, col.b); }
-    peaks.push(g);
-  }
-  const range = merge(peaks); range.deleteAttribute("normal"); range.computeVertexNormals();
-  scene.add(new T.Mesh(range, new T.MeshLambertMaterial({ vertexColors: true, fog: false })));
-  }
-
   /* Рельеф */
   const S = 780, G = 150;
   const wave = (x, z) => (Math.sin(x * 0.021 + def.seed) * Math.cos(z * 0.027) + Math.sin((x + z) * 0.043) * 0.45 + 0.5);
@@ -93,6 +79,7 @@ export function buildTrack(def) {
     const away = smooth(WALL + 5, WALL + 50, q.dist);
     let y = (q.y - 0.75) * (1 - away) + (wave(x, z) * def.hill + 1) * away;
     for (const [fx, fz, r, fy] of def.flats || []) { const t = (1 - smooth(r, r + 14, Math.hypot(x - fx, z - fz))) * smooth(WALL + 1, WALL + 9, q.dist); y += (fy - y) * t; }
+    if (def.decor === "mountain") y = alatoo.relief(x, z, y, q.dist);
     if (lake) y = issyk.beach(x, z, Math.max(y, -0.3), smooth(WALL + 1, WALL + 7, q.dist));
     return y;
   };
@@ -159,15 +146,12 @@ export function buildTrack(def) {
     }
     return out;
   };
-  const built = own?.build({ track, scene, rnd, place, scatter, busy, D, N, P, HALF, WALL, clock });
+  const built = own.build({ track, scene, rnd, place, scatter, busy, D, N, P, HALF, WALL, clock });
   const snowy = def.snow, white = def.day ? "#FFFFFF" : "#D9DEFF";
-  const fir = merge([part(new T.CylinderGeometry(0.35, 0.45, 1.6, 6), "#7A4B2E", [0, 0.8, 0]), ...[[2.3, 3.2, 2.6], [1.8, 2.8, 4.3], [1.2, 2.3, 5.9]].flatMap(([r, h, y], i) => [part(new T.ConeGeometry(r, h, 8), i % 2 ? "#1F8A5F" : "#17724F", [0, y, 0]), ...(snowy ? [part(new T.ConeGeometry(r * 0.62, h * 0.55, 8), white, [0, y + h * 0.25, 0])] : [])])]);
-  const yurt = merge([part(new T.CylinderGeometry(3.4, 3.5, 2.6, 18), "#FFF8E8", [0, 1.3, 0]), part(new T.CylinderGeometry(3.54, 3.56, 0.5, 18), "#E3203C", [0, 2.35, 0]), part(new T.CylinderGeometry(3.56, 3.58, 0.18, 18), "#FFC21A", [0, 1.95, 0]), part(new T.SphereGeometry(3.6, 18, 8, 0, 6.3, 0, X), "#F3E6CC", [0, 2.6, 0], [0, 0, 0], [1, 0.62, 1]), part(new T.TorusGeometry(0.75, 0.16, 6, 14), "#E3203C", [0, 4.75, 0], [X, 0, 0]), part(new T.BoxGeometry(1.5, 2.1, 0.3), "#C2122E", [0, 1.05, 3.4]), part(new T.BoxGeometry(1, 1.7, 0.36), "#FFC21A", [0, 0.95, 3.42]), part(new T.BoxGeometry(0.62, 1.4, 0.42), "#2443D6", [0, 0.85, 3.42])]);
   const gift = merge([part(new T.BoxGeometry(1.8, 1.6, 1.8), "#FFFFFF", [0, 0.8, 0]), part(new T.BoxGeometry(0.36, 1.64, 1.86), "#FFE14A", [0, 0.8, 0]), part(new T.BoxGeometry(1.86, 1.64, 0.36), "#FFE14A", [0, 0.8, 0]), ...[-1, 1].map((s) => part(new T.TorusGeometry(0.35, 0.12, 6, 10), "#FFE14A", [s * 0.35, 1.85, 0], [0, 0.4, 0]))]);
   const man = merge([part(new T.SphereGeometry(1.2, 12, 10), white, [0, 1, 0]), part(new T.SphereGeometry(0.85, 12, 10), white, [0, 2.6, 0]), part(new T.SphereGeometry(0.6, 12, 10), white, [0, 3.75, 0]), part(new T.ConeGeometry(0.12, 0.8, 8), "#FF8A1F", [0, 3.75, 0.85], [X, 0, 0]), ...[-0.2, 0.2].map((x) => part(new T.SphereGeometry(0.08, 6, 5), "#241736", [x, 3.95, 0.53])), part(new T.CylinderGeometry(0.42, 0.48, 0.6, 12), "#E3203C", [0, 4.45, 0]), part(new T.TorusGeometry(0.58, 0.16, 6, 14), "#2443D6", [0, 3.2, 0], [X, 0, 0])]);
   const gifts = ["#E3203C", "#2443D6", "#21B08B", "#FF8FB3", "#8C6BE8"], near = WALL + 3;
-  if (!own) { place(fir, flat, scatter(230, near, 95).map((t) => ({ ...t, size: 0.8 + rnd() * 0.9 }))); place(yurt, lit, scatter(16, near + 5, 40, 18)); }
-  if (snowy) { place(man, lit, scatter(own ? 9 : 18, near, 24, 14).map((o) => { const c = P[o.k]; return { ...o, turn: Math.atan2(c.x - o.at.x, c.z - o.at.z) }; })); place(gift, lit, scatter(own ? 14 : 34, near, 22, 5).map((o) => ({ ...o, color: gifts[Math.floor(rnd() * 5)] }))); }
+  if (snowy) { place(man, lit, scatter(9, near, 24, 14).map((o) => { const c = P[o.k]; return { ...o, turn: Math.atan2(c.x - o.at.x, c.z - o.at.z) }; })); place(gift, lit, scatter(14, near, 22, 5).map((o) => ({ ...o, color: gifts[Math.floor(rnd() * 5)] }))); }
 
   /* Гирлянды вдоль дороги */
   const poles = [], bulbs = [], tones = ["#FF3B55", "#FFD84A", "#3FE0B0", "#6FA8FF", "#FF8FB3"], every = 9;
@@ -187,11 +171,10 @@ export function buildTrack(def) {
   sign.position.y = 8.6; gate.add(sign); gate.position.copy(gp); gate.rotation.y = track.heading(1); scene.add(gate);
 
   /* Главная ёлка в центре трассы */
-  let hub = built?.elka, score = -1;
-  if (!hub) for (let x = -60; x <= 60; x += 8) for (let z = -70; z <= 70; z += 8) { const d = track.near(x, z).dist; if (d > score) { score = d; hub = { x, z }; } }
+  const hub = built.elka;
   const big = [part(new T.CylinderGeometry(1.6, 2, 5, 10), "#7A4B2E", [0, 2, 0])];
   for (let i = 0; i < 6; i++) { const r = 11 - i * 1.7, y = 8 + i * 4.6; big.push(part(new T.ConeGeometry(r, 8.5, 14), i % 2 ? "#1F9A66" : "#17794F", [0, y, 0])); for (let j = 0; j < 11 - i; j++) { const a = (j / (11 - i)) * 6.283 + i; big.push(part(new T.SphereGeometry(0.62, 8, 6), tones[(i + j) % 5], [Math.sin(a) * r * 0.86, y - 3.1, Math.cos(a) * r * 0.86])); } }
-  const elka = new T.Mesh(merge(big), lit); elka.position.set(hub.x, ground(hub.x, hub.z) - 0.5, hub.z); elka.scale.setScalar(built?.elka.size || clamp(score / 26, 0.6, 1.25)); scene.add(elka);
+  const elka = new T.Mesh(merge(big), lit); elka.position.set(hub.x, ground(hub.x, hub.z) - 0.5, hub.z); elka.scale.setScalar(hub.size); scene.add(elka);
   const star = new T.Mesh(merge([0, 1, 2, 3, 4].map((i) => part(new T.ConeGeometry(0.8, 2.6, 4), "#FFE14A", [Math.sin(i * 1.257) * 1.2, Math.cos(i * 1.257) * 1.2, 0], [0, 0, -i * 1.257], [1, 1, 0.6]))), glow); star.position.y = 37; elka.add(star); spin.push(star);
 
   /* Снег вокруг камеры: точки повторяются кубом и всегда рядом с тем, кто смотрит */
@@ -203,7 +186,7 @@ export function buildTrack(def) {
       fragmentShader: "varying float a;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(1.,1.,1.,a*.85*smoothstep(.5,.3,d));}" });
     const snow = new T.Points(g, m); snow.frustumCulled = false; scene.add(snow); track.flakes = m.uniforms;
   }
-  track.tick = (now) => { clock.value = now % 1000; for (const s of spin) s.rotation.y = now; if (track.flakes) track.flakes.t.value = now % 1000; arrow.offset.y = -(now * 1.6) % 1; if (track.wheel) track.wheel.rotation.z = now * 0.12; for (const b of track.boats || []) { b.position.y = b.userData.y + Math.sin(now * 1.1 + b.userData.p) * 0.22; b.rotation.z = Math.sin(now * 0.9 + b.userData.p) * 0.04; } };
+  track.tick = (now) => { clock.value = now % 1000; for (const s of spin) s.rotation.y = now; if (track.flakes) track.flakes.t.value = now % 1000; arrow.offset.y = -(now * 1.6) % 1; if (track.wheel) track.wheel.rotation.z = now * 0.12; for (const f of track.anims || []) f(now); for (const b of track.boats || []) { b.position.y = b.userData.y + Math.sin(now * 1.1 + b.userData.p) * 0.22; b.rotation.z = Math.sin(now * 0.9 + b.userData.p) * 0.04; } };
   track.dispose = () => scene.traverse((o) => { if (o.isMesh || o.isPoints) { if (!o.userData.keep) { o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } } } });
   return track;
 }

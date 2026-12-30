@@ -1,6 +1,6 @@
 // Берег Иссык-Куля: синее озеро с хребтом на том берегу, пляж и пирс, Джети-Огуз, каньон «Сказка», юрты и тополя.
 import * as T from "../vendor/three.js";
-import { Atlas, kit, words, plate, gantry, mountains, wheelParts, clamp, smooth, lerp } from "./scenery.js";
+import { Atlas, kit, words, plate, gantry, mountains, wheelParts, yurtParts, horseParts, carpet, clamp, smooth, lerp } from "./scenery.js";
 
 const X = Math.PI / 2, PI = Math.PI, LEVEL = -1.2;
 export const FLATS = [[-66, -42, 13, 1.4], [10, -45, 26, 1.8], [-14, 106, 24, 2.4]];
@@ -16,7 +16,7 @@ export function build(ctx) {
     windows: at.add(300, 60, (p, w, h) => { p.fillStyle = "#FFFDF7"; p.fillRect(0, 0, w, h); p.fillStyle = "#1C4F8C"; for (let i = 0; i < 12; i++) { p.beginPath(); p.arc(18 + i * 24, h / 2, 8, 0, 7); p.fill(); } }),
     fish: plate(at, 260, 60, "БАЛЫК", "", "#1F6FC4"), fruit: plate(at, 260, 60, "ӨРҮК • АЛМА", "", "#E07B1C"),
     ibex: at.add(130, 100, (p, w, h) => { p.fillStyle = "#7B6A62"; p.fillRect(0, 0, w, h); p.strokeStyle = p.fillStyle = "#F3DFC0"; p.lineWidth = 6; p.lineCap = "round"; for (const l of [[[35, 56], [88, 56]], [[40, 58], [36, 86]], [[50, 58], [52, 86]], [[76, 58], [74, 86]], [[86, 58], [90, 86]], [[88, 56], [98, 42]], [[98, 42], [109, 46]], [[35, 56], [28, 48]]]) { p.beginPath(); p.moveTo(...l[0]); p.lineTo(...l[1]); p.stroke(); } p.lineWidth = 5; for (const r of [0, 8]) { p.beginPath(); p.arc(76 - r, 38, 24 + r / 2, -0.1, PI * 1.15, true); p.stroke(); } }),
-    carpet: at.add(120, 80, (p, w, h) => { p.fillStyle = "#C2122E"; p.fillRect(0, 0, w, h); p.strokeStyle = "#FFC93C"; p.lineWidth = 5; p.strokeRect(6, 6, w - 12, h - 12); p.fillStyle = "#1F3F9E"; for (const x of [32, 60, 88]) { p.save(); p.translate(x, h / 2); p.rotate(PI / 4); p.fillRect(-12, -12, 24, 24); p.fillStyle = "#fff"; p.fillRect(-5, -5, 10, 10); p.fillStyle = "#1F3F9E"; p.restore(); } }),
+    carpet: carpet(at),
   };
   const signs = [[0.09, "ЧОЛПОН-АТА", "12 км"], [0.25, "ЖЕТИ-ӨГҮЗ", "Семь быков"], [0.47, "«СКАЗКА»", "каньон"], [0.66, "КАРАКОЛ", "140 км"], [0.86, "БОСТЕРИ", "пляж"]].map(([f, a, b]) => [f, plate(at, 420, 105, a, b)]);
   const mat = at.material();
@@ -87,10 +87,10 @@ gl_FragColor=vec4(col,1.);
   stand([...[-1, 1].flatMap((s) => [-1, 1].map((d) => beam([d * 8, 0, s * 3], [0, 22, s * 2.4], 0.8, WHITE))), box(20, 0.6, 9, "#E9E2D0", [0, -0.2, 0]), box(3, 3, 3, BLUE, [7.5, 0.4, 5])], -66, -42, 0.9); take(-66, -42, 18);
 
   /* ---------- Юрты, кони и овцы ---------- */
-  const yurt = [tube(3.4, 3.5, 2.6, "#FFF8E8", [0, 0, 0], 20), tube(3.53, 3.55, 0.5, RED, [0, 2.1, 0], 20), tube(3.55, 3.57, 0.16, GOLD, [0, 1.8, 0], 20), tube(0.9, 3.6, 2, "#F3E6CC", [0, 2.6, 0], 20), dome(0.95, 0.5, "#D9C7A0", [0, 4.6, 0]), ring(0.85, 0.13, RED, [0, 4.75, 0], [X, 0, 0]), ...Array.from({ length: 10 }, (_, i) => { const a = i * 0.628; return beam([Math.sin(a) * 3.62, 2.6, Math.cos(a) * 3.62], [Math.sin(a) * 0.95, 4.66, Math.cos(a) * 0.95], 0.1, RED); }), box(1.7, 2.2, 0.3, "#A8651F", [0, 0, 3.4]), face(1.3, 1.9, M.carpet, [0, 0.1, 3.58]), face(2.2, 1.5, M.carpet, [3.5, 0.5, 0.6], X)];
+  const yurt = yurtParts(K, M.carpet);
   const camp = [[14, -56, 0.3], [27, -46, -0.7], [14, -33, 2.6], [36, -60, -0.4], [40, -38, -1.6], [-3, 118, 2.6], [-20, 121, 3.4]].filter(([x, z]) => track.near(x, z).dist > WALL + 6); camp.forEach(([x, z]) => take(x, z, 6)); place(tree(yurt), mat, camp.map(([x, z, turn]) => ({ at: new T.Vector3(x, track.ground(x, z), z), turn, size: 1.1 })));
   const more = scatter(8, WALL + 9, 40, 22); more.forEach((o) => take(o.at.x, o.at.z, 6)); place(tree(yurt), mat, more.map((o) => ({ ...o, turn: Math.atan2(P[o.k].x - o.at.x, P[o.k].z - o.at.z) })));
-  const horse = (c, m) => [solid(new T.CapsuleGeometry(0.62, 1.5, 4, 9), c, [0, 1.75, 0], [X, 0, 0]), beam([0, 1.9, 0.9], [0, 3.1, 1.7], 0.5, c), beam([0, 3.15, 1.5], [0, 2.7, 2.5], 0.36, c), beam([0, 2.2, 0.75], [0, 3.4, 1.5], 0.24, m), beam([0, 2, -1.2], [0, 0.8, -1.7], 0.24, m), ...[-0.35, 0.35].flatMap((x) => [0.9, -0.95].map((z) => tube(0.15, 0.11, 1.4, c, [x, 0, z], 6))), ...[-0.13, 0.13].map((x) => cone(0.09, 0.3, c, [x, 3.3, 1.55], 4))];
+  const horse = (c, m) => horseParts(K, c, m);
   const herd = scatter(26, WALL + 6, 48, 6); place(tree(horse("#8A5230", "#2B1B1B")), mat, herd.filter((_, i) => i % 3 === 0)); place(tree(horse("#F2ECE2", "#CFC4B4")), mat, herd.filter((_, i) => i % 3 === 1)); place(tree(horse("#4A3328", "#1E1414")), mat, herd.filter((_, i) => i % 3 === 2));
   place(tree([ball(0.75, "#FFFBF0", [0, 1.1, 0], [0.9, 0.85, 1.25], undefined, 7), ball(0.33, "#33261F", [0, 1.45, 1], [0.8, 1, 1.2], undefined, 6), ...[-0.35, 0.35].flatMap((x) => [0.45, -0.45].map((z) => box(0.14, 0.7, 0.14, "#33261F", [x, 0, z])))]), mat, scatter(60, WALL + 5, 55, 2.6));
 

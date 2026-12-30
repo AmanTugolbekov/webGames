@@ -13,7 +13,7 @@ const ridge = (x, y) => { let s = 0, a = 0.6; for (let i = 0; i < 3; i++) { s +=
 
 /* Одна картинка на всю карту: фасады, вывески, флаг. Меньше картинок — быстрее на планшете. */
 export class Atlas {
-  constructor(size) { this.size = size; this.c = document.createElement("canvas"); this.c.width = this.c.height = size; this.p = this.c.getContext("2d"); this.p.fillStyle = "#fff"; this.p.fillRect(0, 0, 16, 16); this.x = 20; this.y = 0; this.row = 20; this.plain = [6 / size, 1 - 10 / size, 4 / size, 4 / size]; }
+  constructor(size) { this.size = size; this.c = document.createElement("canvas"); this.c.width = this.c.height = size; this.p = this.c.getContext("2d"); this.p.fillStyle = "#fff"; this.p.fillRect(0, 0, 16, 16); this.x = 20; this.y = 0; this.row = 20; this.plain = [8 / size, 1 - 8 / size, 0, 0]; }
   add(w, h, draw) {
     if (this.x + w > this.size) { this.x = 0; this.y += this.row + 4; this.row = 0; }
     const { p, x, y, size } = this; p.save(); p.translate(x, y); p.beginPath(); p.rect(0, 0, w, h); p.clip(); draw(p, w, h); p.restore();
@@ -74,6 +74,9 @@ export const wheelParts = (K, R, tones, glow) => { // колесо обозре�
   for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, c = Math.cos(a) * R, s = Math.sin(a) * R; out.push(beam([0, 0, 0], [c, s, 0], 0.22, tones[i % tones.length], { glow }), ball(1.5, tones[(i + 2) % tones.length], [c * 1.07, s * 1.07, 0], [1, 1, 1], { glow: glow && i % 2 === 0 })); }
   return out;
 };
+export const carpet = (at) => at.add(120, 80, (p, w, h) => { p.fillStyle = "#C2122E"; p.fillRect(0, 0, w, h); p.strokeStyle = "#FFC93C"; p.lineWidth = 5; p.strokeRect(6, 6, w - 12, h - 12); p.fillStyle = "#1F3F9E"; for (const x of [32, 60, 88]) { p.save(); p.translate(x, h / 2); p.rotate(Math.PI / 4); p.fillRect(-12, -12, 24, 24); p.fillStyle = "#fff"; p.fillRect(-5, -5, 10, 10); p.fillStyle = "#1F3F9E"; p.restore(); } });
+export const yurtParts = ({ tube, dome, ring, beam, box, face }, map) => [tube(3.4, 3.5, 2.6, "#FFF8E8", [0, 0, 0], 20), tube(3.53, 3.55, 0.5, "#E3203C", [0, 2.1, 0], 20), tube(3.55, 3.57, 0.16, "#FFC93C", [0, 1.8, 0], 20), tube(0.9, 3.6, 2, "#F3E6CC", [0, 2.6, 0], 20), dome(0.95, 0.5, "#D9C7A0", [0, 4.6, 0]), ring(0.85, 0.13, "#E3203C", [0, 4.75, 0], [X, 0, 0]), ...Array.from({ length: 10 }, (_, i) => { const a = i * 0.628; return beam([Math.sin(a) * 3.62, 2.6, Math.cos(a) * 3.62], [Math.sin(a) * 0.95, 4.66, Math.cos(a) * 0.95], 0.1, "#E3203C"); }), box(1.7, 2.2, 0.3, "#A8651F", [0, 0, 3.4]), face(1.3, 1.9, map, [0, 0.1, 3.58]), face(2.2, 1.5, map, [3.5, 0.5, 0.6], X)];
+export const horseParts = ({ solid, beam, tube, cone }, c, m) => [solid(new T.CapsuleGeometry(0.62, 1.5, 4, 9), c, [0, 1.75, 0], [X, 0, 0]), beam([0, 1.9, 0.9], [0, 3.1, 1.7], 0.5, c), beam([0, 3.15, 1.5], [0, 2.7, 2.5], 0.36, c), beam([0, 2.2, 0.75], [0, 3.4, 1.5], 0.24, m), beam([0, 2, -1.2], [0, 0.8, -1.7], 0.24, m), ...[-0.35, 0.35].flatMap((x) => [0.9, -0.95].map((z) => tube(0.15, 0.11, 1.4, c, [x, 0, z], 6))), ...[-0.13, 0.13].map((x) => cone(0.09, 0.3, c, [x, 3.3, 1.55], 4))];
 export const plate = (atlas, w, h, big, small, bg = "#1F5FC4") => atlas.add(w, h, (p) => { p.fillStyle = "#fff"; p.fillRect(0, 0, w, h); p.fillStyle = bg; p.fillRect(6, 6, w - 12, h - 12); words(p, big, w / 2, small ? h * 0.37 : h / 2, h * (small ? 0.4 : 0.52), "#fff", "center", w - 36); if (small) words(p, small, w / 2, h * 0.75, h * 0.23, "#fff", "center", w - 36); });
 // Щит с названием над дорогой
 export function gantry(ctx, K, mat, f, map) {

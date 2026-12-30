@@ -1,0 +1,117 @@
+// Горы Ала-Тоо: горнолыжный склон с канаткой, Хан-Тенгри, Бурана, Таш-Рабат, зимний жайлоо, ледяное озеро и скальная арка.
+import * as T from "../vendor/three.js";
+import { Atlas, kit, words, plate, gantry, mountains, yurtParts, horseParts, carpet, clamp, smooth, noise } from "./scenery.js";
+
+const X = Math.PI / 2, PI = Math.PI, TOP = { x: 18, z: -18, h: 36, r: 58 };
+export const FLATS = [[82, 86, 20, 4], [-101, 60, 20, 1.6], [-146, -34, 21, 0.4], [-20, 122, 19, 5.5], [48, -168, 9, 4]];
+// Склон в центре карты и поднимающиеся борта долины снаружи
+export const relief = (x, z, y, dist) => {
+  const d = Math.hypot(x - TOP.x, z - TOP.z), t = 1 - smooth(0, TOP.r, d), side = smooth(-12, 26, z - TOP.z);
+  return y + (t ** 1.25 * TOP.h * (1 + side * 0.35 * (noise(x * 0.09, z * 0.09) - 0.4)) + smooth(62, 190, dist) * 42) * smooth(14, 30, dist);
+};
+
+export function build(ctx) {
+  const { track, scene, rnd, place, scatter, busy, D, N, P, WALL } = ctx, at = new Atlas(1024), K = kit(at, true), { box, tube, cone, ball, dome, ring, face, beam, cliff, solid, tree } = K;
+  const SNOW = "#FFFFFF", SHADE = "#DCE7FB", WOOD = "#8F5B34", DARK = "#5E3A22", RED = "#E3203C", BLUE = "#2459C8", GOLD = "#FFC93C", STONE = ["#8E93B0", "#7B81A2", "#A0A5BF"], G = { glow: true };
+  const M = {
+    carpet: carpet(at),
+    brick: at.add(256, 256, (p, w, h) => { p.fillStyle = "#C98A5A"; p.fillRect(0, 0, w, h); for (let y = 0; y < 32; y++) for (let x = 0; x < 17; x++) { p.fillStyle = ["#BF7C4C", "#D49A6A", "#B97546", "#CB8E5E"][Math.floor(rnd() * 4)]; p.fillRect(x * 16 - (y % 2) * 8 + 1, y * 8 + 1, 14, 6); } for (const y of [30, 92, 154, 216]) { p.fillStyle = "#8E4F2C"; p.fillRect(0, y - 14, w, 28); p.fillStyle = "#E9B98A"; for (let x = 0; x < 16; x++) { p.save(); p.translate(x * 16 + 8, y); p.rotate(PI / 4); p.fillRect(-6, -6, 12, 12); p.fillStyle = "#8E4F2C"; p.fillRect(-2.5, -2.5, 5, 5); p.fillStyle = "#E9B98A"; p.restore(); } } }),
+    stone: at.add(300, 100, (p, w, h) => { p.fillStyle = "#77706F"; p.fillRect(0, 0, w, h); for (let y = 0; y < 8; y++) for (let x = -1; x < 13; x++) { p.fillStyle = ["#A39A94", "#938A86", "#B0A79E", "#8A8380"][Math.floor(rnd() * 4)]; p.fillRect(x * 25 + (y % 2) * 12 + rnd() * 3, y * 12.5 + 1, 21 + rnd() * 3, 10.5); } }),
+    logs: at.add(260, 110, (p, w, h) => { for (let y = 0; y < 9; y++) { p.fillStyle = y % 2 ? "#9A6338" : "#885530"; p.fillRect(0, y * 12.3, w, 12.3); p.fillStyle = "rgba(0,0,0,.2)"; p.fillRect(0, y * 12.3 + 10, w, 2.3); } for (const x of [24, 176]) { p.fillStyle = SNOW; p.fillRect(x, 30, 60, 44); p.fillStyle = "#FFD566"; p.fillRect(x + 5, 35, 23, 34); p.fillRect(x + 32, 35, 23, 34); } p.fillStyle = "#C2122E"; p.fillRect(110, 28, 40, 82); p.fillStyle = GOLD; p.fillRect(141, 68, 4, 6); }),
+    ski: plate(at, 320, 70, "ЛЫЖНАЯ БАЗА", "", "#C2122E"), rink: plate(at, 260, 70, "КАТОК", "", "#1F6FC4"), cafe: plate(at, 260, 60, "ЧАЙКАНА", "", "#1E8A5A"),
+    big: at.add(600, 130, (p, w, h) => words(p, "АЛА-ТОО", w / 2, h / 2 + 4, 118, "#fff", "center", w - 10)),
+  };
+  const signs = [[0.07, "АЛА-АРЧА", "ущелье"], [0.21, "БУРАНА", "XI век"], [0.43, "ТАШ-РАБАТ", "караван-сарай"], [0.585, "ЖАЙЛОО", "юрты и беркутчи"], [0.77, "МУЗДАК КӨЛ", "ледяное озеро"]].map(([f, a, b]) => [f, plate(at, 420, 105, a, b)]);
+  const mat = at.material(), anims = (track.anims = []);
+  const stand = (parts, x, z, turn = 0, size = 1, y = track.ground(x, z)) => { const m = new T.Mesh(tree(parts), mat); m.position.set(x, y, z); m.rotation.y = turn; m.scale.setScalar(size); scene.add(m); return m; };
+  const take = (x, z, r) => busy.push({ x, z, r }), on = (x, z, up = 0) => new T.Vector3(x, track.ground(x, z) + up, z), toRoad = (o) => ({ ...o, turn: Math.atan2(P[o.k].x - o.at.x, P[o.k].z - o.at.z) });
+  // Предметы, которые каждый кадр двигаются: pose(номер, время, o) ставит каждый на место
+  const o3 = new T.Object3D(); o3.rotation.order = "YXZ";
+  const crowd = (geo, list, pose) => { const m = place(geo, mat, list.map((color) => ({ at: new T.Vector3(), color }))); m.frustumCulled = false; const move = (now) => { for (let i = 0; i < list.length; i++) { o3.rotation.set(0, 0, 0); pose(i, now, o3); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); } m.instanceMatrix.needsUpdate = true; }; move(0); anims.push(move); };
+
+  /* ---------- Хребет и пирамида Хан-Тенгри прямо по курсу со старта ---------- */
+  mountains(scene, { high: (a) => 165 + 45 * Math.sin(a * 3 + 1), dist: () => 345, rock: "#7C90C4", cap: "#FFFFFF", foot: "#E4EDFB", haze: "#CFE3FA", snow: 0.34, fade: 0.26, seed: 21 });
+  { const g = new T.ConeGeometry(130, 270, 6, 11).toNonIndexed(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = y > 128 ? 0 : 16; p.setXYZ(i, x + (noise(x * 0.05 + 9, y * 0.05) - 0.5) * w, y + (noise(z * 0.07, x * 0.07) - 0.5) * w * 0.8, z + (noise(z * 0.05, y * 0.05 + 4) - 0.5) * w); } g.computeVertexNormals();
+    const peak = new T.Mesh(solid(g, (y, f) => { const n = noise(f * 0.37, y * 0.2); return y > 45 + n * 40 ? (n > 0.5 ? "#F2B08F" : "#E3916F") : n + y / 300 > 0.42 ? "#E9F0FF" : "#8E9CC8"; }), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); peak.position.set(455, 88, -165); peak.rotation.y = 0.5; scene.add(peak); }
+  const puff = []; for (let i = 0; i < 13; i++) { const a = (i / 13) * PI * 2 + rnd() * 0.4, r = 360 + rnd() * 40, y = 125 + rnd() * 60, s = 0.8 + rnd() * 0.8; for (let j = 0; j < 5; j++) puff.push({ at: new T.Vector3(Math.sin(a + j * 0.05 * s) * r, y + (j % 2) * 6 * s, Math.cos(a + j * 0.05 * s) * r), size: [(20 - Math.abs(j - 2) * 5) * s, (11 - Math.abs(j - 2) * 3) * s, 12 * s], turn: a }); }
+  place(new T.SphereGeometry(1, 12, 8), new T.MeshLambertMaterial({ color: "#FFFFFF", emissive: "#DDE8F8", emissiveIntensity: 0.62, fog: false }), puff);
+
+  /* ---------- Горнолыжная база ---------- */
+  const flagpole = (c) => [tube(0.07, 0.07, 2.4, c, [0, 0, 0], 5), solid(new T.BoxGeometry(1.3, 0.8, 0.06), c, [0.68, 2, 0])];
+  const slope = (lane, t) => [TOP.x + lane * (0.35 + t * 0.75) + Math.sin(t * 15 + lane) * 4.2, TOP.z - 4 - t * 52], gates = [[], []];
+  for (const lane of [-17, 15]) for (let i = 1; i < 10; i++) { const [x, z] = slope(lane, i / 10); for (const s of [-2.4, 2.4]) gates[i % 2].push({ at: on(x + s, z) }); }
+  place(tree(flagpole(RED)), mat, gates[0]); place(tree(flagpole(BLUE)), mat, gates[1]);
+  // Лыжники съезжают по склону
+  const skier = [...[-0.22, 0.22].flatMap((x) => [box(0.14, 0.07, 2.2, "#2A2F55", [x, 0, 0.1]), beam([x, 0.1, 0], [x * 0.9, 0.85, -0.1], 0.22, "#2A2F55")]), solid(new T.CapsuleGeometry(0.32, 0.55, 3, 8), "#FFFFFF", [0, 1.25, 0.05], [0.3, 0, 0]), ball(0.25, "#F7CFA8", [0, 1.95, 0.2], undefined, undefined, 7), dome(0.28, 0.3, "#FFFFFF", [0, 1.97, 0.18], undefined, 8), ...[-1, 1].map((s) => beam([s * 0.35, 1.45, 0.1], [s * 0.62, 1.05, 0.5], 0.13, "#FFFFFF")), ...[-1, 1].map((s) => beam([s * 0.62, 1.1, 0.5], [s * 0.75, 0.1, -0.7], 0.05, "#2A2F55"))], suits = ["#FF5C6C", "#FFC93C", "#3FC98F", "#5B9BFF", "#FF8FB3", "#B48CFF", "#FF9A3C", "#4FD0E0", "#FF5C6C", "#FFC93C"];
+  crowd(tree(skier), suits, (i, now, o) => { const lane = i % 2 ? 15 : -17, t = (now * (0.045 + (i % 3) * 0.006) + i * 0.137) % 1, [x, z] = slope(lane, t), [x2, z2] = slope(lane, t + 0.012), y = track.ground(x, z), y2 = track.ground(x2, z2); o.position.set(x, y + 0.08, z); o.rotation.set(Math.atan2(y - y2, Math.hypot(x2 - x, z2 - z)), Math.atan2(x2 - x, z2 - z), Math.sin(t * 15 + lane) * 0.25); o.scale.setScalar(t < 0.02 || t > 0.97 ? 0.001 : 1.25); });
+  // Канатные дороги: кресла по склону и кабинки над трассой
+  const lift = (A, B, posts, up, geo, colors, speed) => {
+    const a = on(...A, up), b = on(...B, up), gap = 2, side = new T.Vector3(b.z - a.z, 0, a.x - b.x).normalize().multiplyScalar(gap), sup = [], turn = Math.atan2(b.x - a.x, b.z - a.z), path = (t) => a.clone().lerp(b, t);
+    for (const t of posts) { const p = path(t), g = track.ground(p.x, p.z); sup.push(tube(0.3, 0.5, p.y - g + 0.4, "#7C88AE", [p.x, g - 0.3, p.z], 8), solid(new T.BoxGeometry(gap * 2 + 1.6, 0.35, 0.5), "#7C88AE", [p.x, p.y + 0.15, p.z], [0, turn, 0])); }
+    for (const s of [-1, 1]) sup.push(beam(a.clone().addScaledVector(side, s).toArray(), b.clone().addScaledVector(side, s).toArray(), 0.08, "#39406A"));
+    scene.add(new T.Mesh(tree(sup), mat));
+    crowd(geo, colors, (i, now, o) => { const f = (now * speed + i / colors.length) % 1, back = f >= 0.5, t = back ? 2 - f * 2 : f * 2; o.position.copy(path(t)).addScaledVector(side, back ? -1 : 1); o.rotation.y = turn + (back ? PI : 0); });
+  };
+  const chair = [box(0.09, 2.1, 0.09, "#39406A", [0, -2.1, 0]), box(2, 0.14, 0.7, "#FFFFFF", [0, -2.9, 0.1]), box(2, 0.8, 0.12, "#FFFFFF", [0, -2.8, -0.25]), ...[-0.5, 0.5].flatMap((x) => [solid(new T.CapsuleGeometry(0.24, 0.4, 3, 7), x < 0 ? RED : BLUE, [x, -2.25, 0.05]), ball(0.2, "#F7CFA8", [x, -1.65, 0.08], undefined, undefined, 6), box(0.35, 0.6, 0.18, "#2A2F55", [x, -3.4, 0.5])])];
+  const cabin = [box(0.1, 1.2, 0.1, "#39406A", [0, -1.2, 0]), box(2.3, 0.9, 2.7, "#FFFFFF", [0, -3.6, 0]), box(2.2, 1.2, 2.6, "#33508F", [0, -2.7, 0]), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => box(0.16, 1.2, 0.16, "#FFFFFF", [x * 1.08, -2.7, z * 1.28]))), box(2.4, 0.4, 2.8, "#FFFFFF", [0, -1.55, 0]), box(2.2, 0.16, 2.6, "#F4F8FF", [0, -1.17, 0], undefined, G)];
+  lift([-14, -70], [12, -27], [0.04, 0.35, 0.68, 0.97], 6.5, tree(chair), Array(14).fill("#FFFFFF"), 0.02);
+  lift([48, -166], [24, -24], [0.03, 0.2, 0.62, 0.97], 9, tree(cabin), ["#FF5C6C", "#FFC93C", "#5B9BFF", "#3FC98F", "#FF9A3C", "#FF5C6C", "#FFC93C", "#5B9BFF"], 0.012);
+  const chalet = (map) => [face(10, 4.4, M.logs, [0, 0, 3.6]), face(10, 4.4, M.logs, [0, 0, -3.6], PI), ...[-1, 1].map((s) => box(0.3, 4.4, 7.2, WOOD, [s * 5, 0, 0])), ...[-1, 1].flatMap((s) => [solid(new T.BoxGeometry(0.4, 5.6, 9.4), DARK, [s * 2.75, 5.5, 0], [0, 0, s * 1.02]), solid(new T.BoxGeometry(0.6, 5.7, 9.7), SNOW, [s * 2.95, 5.85, 0], [0, 0, s * 1.02])]), ...[-1, 1].map((s) => solid(new T.CylinderGeometry(3.1, 3.1, 0.2, 3), WOOD, [0, 5.4, s * 3.5], [X, 0, PI])), box(1.2, 3.2, 1.2, "#A0563C", [2.6, 6, -1.6]), box(1.4, 0.4, 1.4, SNOW, [2.6, 9.2, -1.6]), ...[0, 1, 2].map((i) => ball(0.7 + i * 0.45, "#E9EEFA", [2.9 + i * 0.7, 10.6 + i * 1.6, -1.6], undefined, G, 7)), ...(map ? [face(5, 1.1, map, [0, 4.45, 4.75], 0, G)] : [])];
+  stand(chalet(M.ski), 4, -76, PI, 1.2); take(4, -76, 11); stand(chalet(), 34, -78, PI + 0.3); take(34, -78, 9); stand(chalet(), 58, -66, PI - 0.7); take(58, -66, 9); stand(chalet(), 48, -174, 0, 1.1); take(48, -172, 14);
+  stand([box(21, 5, 0.5, "#2A3F8F", [0, 1.2, 0]), box(21.6, 0.5, 1, SNOW, [0, 6.2, 0]), ...[-8, 8].map((x) => box(0.7, 2.4, 0.7, WOOD, [x, -1.1, 0])), face(18, 3.9, M.big, [0, 1.8, 0.3], 0, G), face(18, 3.9, M.big, [0, 1.8, -0.3], PI, G)], 24, -90, PI, 0.85); take(24, -92, 13);
+  take(TOP.x, TOP.z - 28, 32);
+
+  /* ---------- Бурана и балбалы ---------- */
+  const tower = [box(17, 1.4, 17, "#B98A66", [0, 0, 0]), tube(6, 6.4, 5, "#C98A5A", [0, 1.4, 0], 8), tube(6.3, 6.3, 0.5, SNOW, [0, 6.4, 0], 8), solid(new T.CylinderGeometry(3.3, 4.9, 21, 20, 1, true), "#FFFFFF", [0, 17.2, 0], undefined, { map: M.brick }), tube(3.5, 3.5, 0.7, "#8E4F2C", [0, 27.4, 0], 20), tube(3.4, 3.4, 0.35, SNOW, [0, 28.1, 0], 20), box(1.7, 3.2, 0.5, "#3A2418", [0, 7.4, 4.6]), ...Array.from({ length: 9 }, (_, i) => box(1.6, 0.4, 0.8, "#8C93AC", [0, 0.4 + i * 0.75, 12 - i * 0.8]))];
+  stand(tower, 82, 86, -2.4, 1.15); take(82, 86, 14);
+  const balbal = [ball(0.8, STONE[0], [0, 1, 0], [0.8, 1.7, 0.55], undefined, 8), ball(0.55, STONE[2], [0, 2.7, 0.05], [0.9, 1.1, 0.7], undefined, 8), dome(0.55, 0.25, SNOW, [0, 3.15, 0], undefined, 8), box(0.5, 0.1, 0.1, "#565C7E", [0, 2.85, 0.4]), box(0.1, 0.35, 0.12, "#565C7E", [0, 2.5, 0.42]), box(0.8, 0.12, 0.12, "#565C7E", [0, 1.5, 0.42])];
+  const stones = []; for (let i = 0; i < 22; i++) { const a = i * 0.9, r = 17 + (i % 3) * 3.6, x = 82 + Math.sin(a) * r, z = 86 + Math.cos(a) * r; if (track.near(x, z).dist > WALL + 4) stones.push({ at: on(x, z, -0.2), turn: Math.atan2(Math.sin(a), Math.cos(a)), size: 0.8 + rnd() * 0.5 }); } place(tree(balbal), mat, stones); take(82, 86, 25);
+
+  /* ---------- Таш-Рабат ---------- */
+  const fort = [box(34, 1, 28, "#8E8885", [0, -0.4, 0]), ...[[30, 0, 12, 0], [30, 0, -12, PI], [24, 15, 0, X], [24, -15, 0, -X]].map(([w, x, z, r]) => face(w, 7, M.stone, [x, 0.5, z], r)), box(30.6, 0.7, 24.6, SHADE, [0, 7.4, 0]), ...[-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [tube(2, 2.5, 9, "#A39A94", [a * 15, 0, b * 12], 10), tube(2.2, 2.2, 0.5, SNOW, [a * 15, 9, b * 12], 10)])), face(10, 11, M.stone, [0, 0.5, 13.4]), box(10, 11, 1.4, "#938A86", [0, 0.5, 12.6]), box(10.6, 0.6, 2, SNOW, [0, 11.5, 12.7]), box(4.4, 5, 0.3, "#2E2733", [0, 0.5, 13.4]), solid(new T.CircleGeometry(2.2, 14), "#2E2733", [0, 5.5, 13.58]), box(2.4, 3.6, 0.2, "#FFC56B", [0, 0.6, 13.56], undefined, G), tube(5, 5.4, 2.4, "#A39A94", [0, 7.6, -3], 16), dome(5.2, 4.4, SHADE, [0, 10, -3]), ...[[-9, 5], [9, 5], [-9, -7], [9, -7], [-9, -1], [9, -1]].map(([x, z]) => dome(2.4, 2, SNOW, [x, 8, z], undefined, 12))];
+  stand(fort, -20, 122, PI, 1); take(-20, 122, 23);
+
+  /* ---------- Зимний жайлоо: юрты, беркутчи, кони ---------- */
+  const yurt = tree([...yurtParts(K, M.carpet), dome(3.3, 1.5, SNOW, [0, 3.1, 0], undefined, 18)]);
+  const camp = [[-112, 66, 1.6], [-98, 76, 2.6], [-88, 62, -1.8], [-104, 48, 0.4]]; place(yurt, mat, camp.map(([x, z, turn]) => ({ at: on(x, z), turn, size: 1.25 }))); take(-101, 62, 19);
+  stand([...[0, 1, 2, 3, 4].map((i) => beam([Math.sin(i * 1.257) * 1, 0.1, Math.cos(i * 1.257) * 1], [0, 1, 0], 0.26, DARK)), cone(0.75, 2.2, "#FF8A1F", [0, 0.3, 0], 7, G), cone(0.42, 1.5, "#FFE98A", [0, 0.3, 0.1], 6, G), ...Array.from({ length: 7 }, (_, i) => ball(0.4, STONE[i % 3], [Math.sin(i * 0.9) * 1.6, 0.1, Math.cos(i * 0.9) * 1.6], undefined, undefined, 5))], -101, 62, 0, 1.2);
+  const rider = (c) => [solid(new T.CapsuleGeometry(0.4, 0.7, 3, 8), c, [0, 2.95, -0.1]), ...[-1, 1].map((s) => beam([s * 0.35, 2.6, 0], [s * 0.7, 1.4, 0.2], 0.26, "#33284A")), ball(0.32, "#EDBB8C", [0, 3.85, 0], undefined, undefined, 8), cone(0.42, 0.8, "#FFFFFF", [0, 4, 0], 4), tube(0.44, 0.44, 0.12, "#2A1140", [0, 3.98, 0], 8), beam([0.4, 3.3, 0.1], [1.1, 3.5, 0.6], 0.2, c)];
+  const eagle = [ball(0.3, "#5A3A22", [0, 0.4, 0], [0.8, 0.8, 1.5], undefined, 7), ball(0.17, "#E9D9BE", [0, 0.55, 0.5], undefined, undefined, 6), cone(0.07, 0.2, GOLD, [0, 0.5, 0.66], 4)], hunter = tree([...horseParts(K, "#8A5230", "#2B1B1B"), ...rider("#7A1F3D"), ...eagle.map((g) => g.translate(1.15, 3.45, 0.7))]);
+  const herd = scatter(20, WALL + 5, 46, 7); place(hunter, mat, [[-92, 48, -0.6], [-116, 54, 1.9], [-84, 74, -2.2]].map(([x, z, turn]) => ({ at: on(x, z), turn, size: 1.15 })).concat(herd.filter((_, i) => i % 5 === 0)));
+  place(tree(horseParts(K, "#6B432B", "#2B1B1B")), mat, herd.filter((_, i) => i % 5 && i % 2)); place(tree(horseParts(K, "#E9E2D8", "#B9AFA0")), mat, herd.filter((_, i) => i % 5 && i % 2 === 0));
+  // Беркуты кружат над долиной
+  crowd(tree([ball(0.5, "#5A3A22", [0, 0, 0], [0.7, 0.6, 1.9], undefined, 7), ball(0.26, "#E9D9BE", [0, 0.1, 1], undefined, undefined, 6), ...[-1, 1].flatMap((s) => [solid(new T.BoxGeometry(2.4, 0.09, 0.95), "#6E4729", [s * 1.4, 0.2, 0.1], [0, 0, s * 0.2]), solid(new T.BoxGeometry(1.6, 0.08, 0.7), "#4A2E1A", [s * 3.2, 0.45, -0.1], [0, s * 0.25, s * 0.08])]), box(0.9, 0.08, 0.9, "#4A2E1A", [0, 0, -1.3])]), Array(5).fill("#FFFFFF"), (i, now, o) => { const [x, z, r, y] = [[18, -60, 34, 47], [-101, 60, 26, 24], [82, 86, 24, 44], [-20, 110, 30, 32], [110, -80, 32, 36]][i], a = now * 0.32 + i * 2; o.position.set(x + Math.sin(a) * r, y + Math.sin(now * 0.7 + i) * 2, z + Math.cos(a) * r); o.rotation.set(0, a + X, -0.35); o.scale.setScalar(1.3); });
+
+  /* ---------- Ледяное озеро с катком ---------- */
+  const lx = -146, lz = -34, ice = [tube(20, 20, 0.3, "#A9DDF8", [0, 0, 0], 36), tube(14, 14, 0.05, "#D3F0FF", [0, 0.3, 0], 32, undefined, G)];
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * PI * 2; ice.push(ball(2 + (i % 3) * 0.5, i % 2 ? SNOW : SHADE, [Math.sin(a) * 20.5, 0, Math.cos(a) * 20.5], [1.2, 0.5, 1], undefined, 7)); if (i % 2) ice.push(tube(0.08, 0.08, 3.4, WOOD, [Math.sin(a) * 15.5, 0.3, Math.cos(a) * 15.5], 5), ball(0.3, ["#FFD84A", "#FF5C6C", "#5B9BFF"][i % 3], [Math.sin(a) * 15.5, 3.8, Math.cos(a) * 15.5], undefined, G, 6)); }
+  for (let i = 0; i < 9; i++) { const a = i * 2.3, r = 2 + i * 1.1; ice.push(solid(new T.BoxGeometry(5, 0.02, 0.12), "#FFFFFF", [Math.sin(a) * r, 0.37, Math.cos(a) * r], [0, a * 1.7, 0], G)); }
+  ice.push(face(7, 1.9, M.rink, [17.2, 3, 0], X, G), box(0.3, 5, 0.3, WOOD, [17, 0, -3]), box(0.3, 5, 0.3, WOOD, [17, 0, 3]), box(0.2, 1.9, 7, WOOD, [17, 3, 0]));
+  const lake = stand(ice, lx, lz, 0.25, 1, track.ground(lx, lz) + 0.15); take(lx, lz, 24);
+  crowd(tree([...[-0.18, 0.18].map((x) => beam([x, 0.1, 0], [x, 0.9, 0], 0.2, "#2A2F55")), solid(new T.CapsuleGeometry(0.32, 0.55, 3, 8), "#FFFFFF", [0, 1.35, 0], [0.2, 0, 0]), ball(0.26, "#F7CFA8", [0, 2.1, 0.12], undefined, undefined, 7), cone(0.3, 0.5, "#FFFFFF", [0, 2.2, 0.08], 7), ...[-1, 1].map((s) => beam([s * 0.3, 1.6, 0], [s * 0.95, 1.4, 0.1], 0.14, "#FFFFFF"))]), suits.slice(0, 8), (i, now, o) => { const r = 4.5 + (i % 4) * 2.5, a = (i % 2 ? 1 : -1) * now * (0.5 - (i % 4) * 0.05) + i * 1.9; o.position.set(lx + Math.sin(a) * r, lake.position.y + 0.33, lz + Math.cos(a) * r); o.rotation.set(0, a + (i % 2 ? X : -X), i % 2 ? -0.15 : 0.15); o.scale.setScalar(1.25); });
+
+  /* ---------- Скалы: арка над дорогой, замёрзший водопад, снежный барс и козероги ---------- */
+  const lump = (r, x, y, z, seed) => { const g = new T.IcosahedronGeometry(r, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = 0.8 + 0.42 * noise(a * 0.45 + seed * 3 + b * 0.3, c * 0.45 + seed); p.setXYZ(i, a * k, b * k, c * k); } g.computeVertexNormals(); const N3 = g.attributes.normal, cols = []; for (let i = 0; i < p.count; i += 3) cols.push(N3.getY(i) > 0.55 ? SNOW : STONE[(i / 3 + seed) % 3]); return solid(g, (h, f) => cols[f / 3], [x, y, z]); };
+  { const k = Math.round(0.49 * N), c = track.point(k, 0), R = WALL + 6.4, arch = []; for (let i = 0; i <= 12; i++) { const a = (i / 12) * PI; arch.push(lump(i === 0 || i === 12 ? 6 : 4.3 + (i % 3) * 0.35, Math.cos(a) * R, Math.sin(a) * 16 - 1, Math.sin(i * 2) * 1.2, i)); } for (let i = 1; i < 12; i++) { const a = ((i + 0.3) / 12) * PI; if (i % 2) arch.push(solid(new T.ConeGeometry(0.4, 2.8, 6), "#CDEFFF", [Math.cos(a) * (R - 4.6), Math.sin(a) * 12 - 1.6, 1.5], [PI, 0, 0])); } const m = stand(arch, c.x, c.z, track.heading(k), 1, c.y); for (const s of [-1, 1]) { const p = track.point(k, s * R); take(p.x, p.z, 7); } m.frustumCulled = true; }
+  const fall = []; for (let i = 0; i < 9; i++) fall.push(lump(8 + (i % 3) * 2, (i - 4) * 7, 5 + (4 - Math.abs(i - 4)) * 4.4, -4 - (i % 2) * 3, i + 40), lump(8, (i - 4) * 7, 0, 0, i + 60)); for (let i = 0; i < 15; i++) fall.push(solid(new T.ConeGeometry(1.1 + (i % 3) * 0.4, 21 - Math.abs(i - 7) * 0.9, 7), ["#BFEBFF", "#E6F8FF", "#9ED9F8"][i % 3], [(i - 7) * 0.95, 12.5, 7.4 + Math.cos(i * 0.45 - 3.1) * 1.2 + 1.5], [PI, 0, 0])); fall.push(ball(8, "#D9F3FF", [0, 0.2, 11], [1.3, 0.28, 0.8], undefined, 12));
+  { const k = Math.round(0.33 * N), p = track.point(k, -46), q = track.point(k, 46), f = track.near(p.x, p.z).dist > track.near(q.x, q.z).dist ? p : q, c = P[k]; stand(fall, f.x, f.z, Math.atan2(c.x - f.x, c.z - f.z), 1.05); take(f.x, f.z, 30); }
+  const spots = scatter(34, WALL + 6, 60, 13); spots.forEach((o) => take(o.at.x, o.at.z, 5));
+  place(tree([lump(3.4, 0, 0.8, 0, 3), lump(2.2, 2.8, 0.2, 1, 5), lump(1.7, -2.6, 0, 1.3, 8)]), mat, spots.map((o) => ({ ...o, size: 0.75 + rnd() * 0.6 })));
+  const spot = (x, y, z) => ball(0.13, "#5F6784", [x, y, z], [1, 0.5, 1], undefined, 5);
+  const leopard = [lump(3, 0, 0, 0, 12), solid(new T.CapsuleGeometry(0.62, 1.7, 4, 9), "#E9EDF5", [0, 3.5, 0], [X, 0, 0]), ball(0.58, "#F2F5FA", [0, 4.2, 1.6], undefined, undefined, 9), ...[-0.35, 0.35].map((x) => ball(0.17, "#C9D0DF", [x, 4.7, 1.5], undefined, undefined, 6)), ...[-0.2, 0.2].map((x) => ball(0.08, "#2A1140", [x, 4.3, 2.12], undefined, undefined, 5)), ball(0.1, "#FF8FA8", [0, 4.1, 2.17], undefined, undefined, 5), ...[-0.4, 0.4].flatMap((x) => [0.9, -0.9].map((z) => tube(0.2, 0.22, 1.3, "#E9EDF5", [x, 2.2, z], 7))), beam([0, 3.7, -1.4], [0.3, 3, -2.6], 0.34, "#DDE3EE"), beam([0.3, 3, -2.6], [0.5, 3.9, -3.3], 0.32, "#C9D0DF"), ...[-1, -0.4, 0.2, 0.8].flatMap((z) => [spot(0.3, 4.02, z), spot(-0.32, 4, z + 0.25), spot(0.58, 3.6, z + 0.15), spot(-0.58, 3.6, z)])];
+  place(tree(leopard), mat, scatter(5, WALL + 4, WALL + 9, 45).map((o) => { take(o.at.x, o.at.z, 5); return { ...toRoad(o), size: 1.05 }; }));
+  const goat = [solid(new T.CapsuleGeometry(0.42, 0.95, 4, 8), "#A98768", [0, 1.3, 0], [X, 0, 0]), beam([0, 1.5, 0.6], [0, 2.1, 1], 0.34, "#A98768"), ball(0.26, "#8E6E52", [0, 2.2, 1.15], [0.8, 0.9, 1.4], undefined, 7), ...[-1, 1].flatMap((s) => [beam([s * 0.12, 2.4, 1], [s * 0.22, 3.1, 0.6], 0.13, "#4A3B30"), beam([s * 0.22, 3.1, 0.6], [s * 0.3, 3, -0.1], 0.1, "#4A3B30")]), ...[-0.24, 0.24].flatMap((x) => [0.55, -0.55].map((z) => tube(0.1, 0.08, 1.1, "#6E543E", [x, 0, z], 5)))];
+  place(tree(goat), mat, scatter(26, WALL + 5, 55, 4));
+
+  /* ---------- Лес и мелочи у дороги ---------- */
+  const fir = (dense) => { const out = [tube(0.32, 0.42, 1.6, "#6B4430", [0, 0, 0], 6)]; for (let i = 0; i < 4; i++) { const r = 2.35 - i * 0.48, y = 1.1 + i * 1.75; out.push(cone(r, 2.9, i % 2 ? "#1F7F5B" : "#186B4C", [0, y, 0], 8), cone(r * dense * 1.05 + 0.05, 2.9 * dense + 0.08, i % 2 ? SNOW : "#EAF2FF", [0, y + 2.9 * (1 - dense) + 0.05, 0], 8)); } return out; };
+  const wood = scatter(290, WALL + 3, 105).map((o) => ({ ...o, size: 0.8 + rnd() ** 2 * 1.15 })); place(tree(fir(0.62)), mat, wood.filter((_, i) => i % 2)); place(tree(fir(0.86)), mat, wood.filter((_, i) => i % 2 === 0));
+  place(yurt, mat, scatter(7, WALL + 8, 34, 30).map(toRoad)); place(tree(chalet()), mat, scatter(9, WALL + 11, 42, 32).map((o) => { take(o.at.x, o.at.z, 7); return toRoad(o); }));
+  const fence = [...[-2.8, 0, 2.8].map((x) => box(0.3, 1.5, 0.3, DARK, [x, -0.2, 0])), ...[0.45, 0.95].map((y) => box(6.2, 0.2, 0.16, WOOD, [0, y, 0])), box(6.2, 0.14, 0.26, SNOW, [0, 1.15, 0])];
+  place(tree(fence), mat, scatter(60, WALL + 3.2, WALL + 4.2, 7).map((o) => ({ ...o, turn: Math.atan2(D[o.k].x, D[o.k].z) + X })));
+  const drift = scatter(120, WALL + 2.5, 30, 4); place(ball(1.7, SNOW, [0, 0, 0], [1.5, 0.5, 1], undefined, 8), mat, drift.map((o) => ({ ...o, size: 0.7 + rnd() })));
+  const tea = scatter(5, WALL + 5, WALL + 8, 50); tea.forEach((o) => take(o.at.x, o.at.z, 6));
+  place(tree([...[-2.4, 2.4].flatMap((x) => [-1.4, 1.4].map((z) => box(0.2, 3.1, 0.2, WOOD, [x, 0, z]))), box(5.4, 0.25, 4, RED, [0, 3.1, 0]), box(5.5, 0.35, 4.1, SNOW, [0, 3.35, 0]), box(5, 1.1, 1.2, WOOD, [0, 0, 0.9]), face(4.8, 1.1, M.cafe, [0, 3.3, 2.1], 0, G), ...[-1.4, 1.2].flatMap((x) => [ball(0.42, GOLD, [x, 1.55, 0.9], [1, 1.1, 1], undefined, 9), tube(0.12, 0.16, 0.5, GOLD, [x, 1.95, 0.9], 7), ball(0.3, "#F1F5FF", [x + 0.2, 2.75, 0.9], undefined, G, 6)])]), mat, tea.map(toRoad));
+  for (const [f, map] of signs) gantry(ctx, K, mat, f, map);
+  return { elka: { x: -24, z: -84, size: 0.85 } };
+}
